@@ -33,7 +33,7 @@
 
             <section id="view-loading" class="view" aria-live="polite">
                 <div class="bar"><div class="bar-moving"></div></div>
-                <p id="loading-text" class="fact">Getting ready</p>
+                <p id="loading-text">Getting ready</p>
             </section>
 
             <section id="view-details" class="view hidden">
@@ -53,7 +53,7 @@
                         <input type="password" id="input-passphrase" autocomplete="off" aria-describedby="passphrase-error">
                         <p id="passphrase-error" class="problem hidden" role="alert"></p>
                     </div>
-                    <p id="burn-notice" class="fact hidden">The relay deletes it as soon as you open it. Be ready to read or save it now.</p>
+                    <p id="burn-notice" class="hidden">The relay deletes it as soon as you open it. Be ready to read or save it now.</p>
                     <button id="btn-download" type="submit" class="btn btn-primary">Open</button>
                 </form>
                 <details class="more">
@@ -67,7 +67,7 @@
 
             <section id="view-progress" class="view hidden" aria-live="polite">
                 <div class="bar"><div class="bar-fill" id="progress-fill"></div></div>
-                <p class="fact"><span id="progress-status">Downloading</span> <span id="progress-text"></span></p>
+                <p><span id="progress-status">Downloading</span> <span id="progress-text" class="fact"></span></p>
             </section>
 
             <section id="view-result" class="view hidden">
@@ -77,7 +77,7 @@
                 </div>
                 <div id="file-summary" class="file hidden">
                     <p id="res-filename" class="file-name"></p>
-                    <p id="res-meta" class="small"></p>
+                    <p id="res-meta" class="fact small"></p>
                 </div>
                 <div class="actions">
                     <button id="btn-copy-text" type="button" class="btn btn-primary hidden" data-icon="copy"><span>Copy message</span></button>

@@ -206,7 +206,7 @@ const tests = {
         await withPage(drop.fragment, async page => {
             await page.goto(drop.url);
             await visible(page, 'view-error');
-            assert.match(await page.textContent('#error-message'), /It was opened, taken back, or its time ran out/);
+            assert.match(await page.textContent('#error-message'), /It was opened, cancelled, or its time ran out/);
         });
     }
 };

@@ -86,7 +86,7 @@ function showError(title, message) {
     switchView('error');
 }
 
-function showGone(title = 'This transfer is gone', message = 'It was opened, taken back, or its time ran out. If you were meant to be the only one, tell the sender.') {
+function showGone(title = 'This transfer is gone', message = 'It was opened, cancelled, or its time ran out. If you were meant to be the only one, tell the sender.') {
     showError(title, message);
     setLead(title, { files: [] });
     setHidden(el.btnRetry, true);

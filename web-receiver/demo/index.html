@@ -27,7 +27,7 @@
                     <div><dt>For</dt><dd>Rental documents</dd></div>
                     <div><dt>Open until</dt><dd>20:00 today</dd></div>
                     <div><dt>Accepts</dt><dd>Pictures, PDFs and text</dd></div>
-                    <div><dt>Control</dt><dd>You set the time limit, and you can take files back until they are opened</dd></div>
+                    <div><dt>Control</dt><dd>You set the time limit, and you can cancel until the files are opened</dd></div>
                 </dl>
                 <button class="btn btn-block" data-go="files" data-icon="plus"><span>Add sample files</span></button>
             </section>
@@ -67,7 +67,7 @@
 
             <section data-view="sending" class="hidden" aria-live="polite">
                 <div class="bar"><div class="bar-fill" id="sending"></div></div>
-                <p class="fact">Pretending to encrypt and upload</p>
+                <p>Pretending to encrypt and upload</p>
             </section>
 
             <section data-view="sent" class="hidden">
@@ -81,13 +81,13 @@
                 </div></div>
                 <div class="actions after-ticket">
                     <button class="btn btn-outline" id="ask"><span>Ask the relay</span></button>
-                    <button class="btn btn-block" id="take-back" data-icon="undo"><span>Take it back</span></button>
+                    <button class="btn btn-block" id="take-back" data-icon="close"><span>Cancel transfer</span></button>
                 </div>
-                <p class="small"><span id="keep-open">Keep this page open. It is the only place that can take the files back. </span>Deletion covers the relay. They may have saved a copy.</p>
+                <p class="small"><span id="keep-open">Keep this page open. It is the only place that can cancel this transfer. </span>Deletion covers the relay. They may have saved a copy.</p>
             </section>
 
             <section data-view="stopped" class="hidden"><button class="btn btn-block" data-go="request"><span>Start again</span></button></section>
-            <section data-view="closed" class="hidden"><p class="fact">Requests stay open for 12 hours at most, and the person who made one can close it earlier.</p></section>
+            <section data-view="closed" class="hidden"><p>Requests stay open for 12 hours at most, and the person who made one can close it earlier.</p></section>
             <section data-view="failed" class="hidden"><button class="btn btn-block" data-go="files"><span>Try again</span></button></section>
         </main>
     </div>

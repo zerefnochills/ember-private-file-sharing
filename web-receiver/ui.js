@@ -47,7 +47,7 @@ export function drawIcons(root = document) {
 
 const BACK = 'M0 392 V160 Q0 153 7 153 H16 Q22 153 23 160 L27 182 H396 L410 392 Z';
 const POCKET = 'M0 205 Q0 195 10 195 L300 203 C330 204 322 170 350 170 H401 Q415 170 415 184 V392 Q415 406 401 406 H14 Q0 406 0 392 Z';
-const SEAM = 'M11 208 L300 215 C338 216 332 192 356 192 H404 V388 Q404 395 397 395 H18 Q11 395 11 388 Z';
+const SEAM = 'M14 210 L300 217 C338 218 334 186 358 186 H401 V386 Q401 392 395 392 H20 Q14 392 14 386 Z';
 const SLOTS = [[138, 206, 216, 290, -8.5], [306, 214, 164, 262, 8], [284, 152, 216, 290, 5]];
 
 function sheet(item, [x, y, w, h, angle], fresh) {
@@ -83,24 +83,39 @@ export function drawFolder(host, items) {
         'aria-label': items.length === 1 ? 'Folder with 1 file' : items.length ? `Folder with ${items.length} files` : 'Folder, empty' },
         svg('defs', {},
             svg('clipPath', { id }, svg('path', { d: POCKET })),
-            svg('filter', { id: `${id}-frost`, x: '-10%', y: '-10%', width: '120%', height: '120%' },
-                svg('feGaussianBlur', { stdDeviation: 7 }), svg('feColorMatrix', { type: 'saturate', values: 0 })),
-            svg('filter', { id: `${id}-shade`, x: '-20%', y: '-200%', width: '140%', height: '500%' }, svg('feGaussianBlur', { stdDeviation: '9 5' })),
+            svg('filter', { id: `${id}-frost`, 'color-interpolation-filters': 'sRGB', x: '-10%', y: '-10%', width: '120%', height: '120%' },
+                svg('feGaussianBlur', { stdDeviation: 3.4 }), svg('feColorMatrix', { type: 'saturate', values: 0 }),
+                // Seen through the plastic, brightness becomes a depth of orange.
+                svg('feComponentTransfer', {},
+                    svg('feFuncR', { type: 'table', tableValues: '0.54 0.85 1' }), svg('feFuncG', { type: 'table', tableValues: '0.13 0.23 0.33' }),
+                    svg('feFuncB', { type: 'table', tableValues: '0.03 0.06 0.14' }), svg('feFuncA', { type: 'linear', slope: 0.82 }))),
+            svg('filter', { id: `${id}-soft`, x: '-5%', y: '-5%', width: '110%', height: '110%' }, svg('feGaussianBlur', { stdDeviation: 2.4 })),
+            svg('linearGradient', { id: `${id}-turn`, x1: 0, y1: 0, x2: 0, y2: 1 },
+                svg('stop', { offset: 0.68, 'stop-color': '#7a1a00', 'stop-opacity': 0 }), svg('stop', { offset: 1, 'stop-color': '#7a1a00', 'stop-opacity': 0.2 })),
+            svg('filter', { id: `${id}-shade`, x: '-20%', y: '-200%', width: '140%', height: '500%' }, svg('feGaussianBlur', { stdDeviation: '7 5' })),
             svg('linearGradient', { id: `${id}-light`, x1: 0, y1: 0, x2: 1, y2: 1 },
                 svg('stop', { offset: 0, 'stop-color': '#fff', 'stop-opacity': 0.12 }),
                 svg('stop', { offset: 0.5, 'stop-color': '#fff', 'stop-opacity': 0 }),
                 svg('stop', { offset: 1, 'stop-color': '#000', 'stop-opacity': 0.08 }))),
-        svg('ellipse', { cx: 207, cy: 408, rx: 196, ry: 9, class: 'folder-shadow', filter: `url(#${id}-shade)` }),
-        svg('path', { d: BACK, fill: '#d93a10' }),
+        svg('g', { filter: `url(#${id}-shade)` },
+            svg('rect', { x: 2, y: 300, width: 413, height: 110, rx: 18, class: 'folder-ambient' }),
+            svg('rect', { x: 12, y: 392, width: 392, height: 18, rx: 9, class: 'folder-contact' })),
+        svg('path', { d: BACK, fill: '#d6380d' }),
+        svg('path', { d: BACK, fill: 'none', stroke: '#ffb294', 'stroke-opacity': 0.45, 'stroke-width': 1.4 }),
         ...sheets(),
         // The plastic is inside the clipped group, because blending stops at a group's edge.
         svg('g', { 'clip-path': `url(#${id})` },
-            svg('path', { d: POCKET, fill: '#f4471a' }),
+            svg('path', { d: POCKET, fill: '#f0430f' }),
             svg('g', { filter: `url(#${id}-frost)`, class: 'folder-frost' }, ...sheets()),
             svg('rect', { x: 0, y: 160, width: 415, height: 250, fill: `url(#${id}-light)` }),
+            svg('rect', { x: 0, y: 160, width: 415, height: 250, fill: `url(#${id}-turn)` }),
+            // The welded rim, lit from the upper left.
+            svg('path', { d: POCKET, fill: 'none', stroke: '#ff6b3d', 'stroke-opacity': 0.4, 'stroke-width': 15, filter: `url(#${id}-soft)` }),
+            svg('path', { d: POCKET, fill: 'none', stroke: '#c22e04', 'stroke-opacity': 0.5, 'stroke-width': 5, filter: `url(#${id}-soft)` }),
             svg('rect', { x: 0, y: 195, width: 11, height: 211, fill: '#db3c10', 'fill-opacity': 0.75 }),
             svg('path', { d: 'M5.5 199 V402', stroke: '#fff', 'stroke-opacity': 0.16, 'stroke-width': 8, 'stroke-dasharray': '0.7 1.9' }),
-            svg('path', { d: SEAM, fill: 'none', stroke: '#ff9c7c', 'stroke-opacity': 0.75, 'stroke-width': 1.1 })),
+            svg('path', { d: SEAM, fill: 'none', stroke: '#a82603', 'stroke-opacity': 0.45, 'stroke-width': 1.1 }),
+            svg('path', { d: SEAM, fill: 'none', stroke: '#ff9470', 'stroke-opacity': 0.7, 'stroke-width': 1, transform: 'translate(0.9 1)' })),
         svg('path', { d: POCKET, fill: 'none', stroke: '#ff8a63', 'stroke-opacity': 0.65, 'stroke-width': 1.2 }),
         svg('path', { d: 'M12 405.4 H403', stroke: '#b92e08', 'stroke-opacity': 0.8, 'stroke-width': 1.4 }),
         code));
