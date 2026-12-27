@@ -8,6 +8,7 @@ import {
     deriveContentKey,
     decryptDrop
 } from './crypto.js';
+import { drawFolder, drawIcons } from './ui.js';
 
 let parsedLinkData = null;
 let remoteBlobMetadata = null;
@@ -27,11 +28,12 @@ const views = {
 };
 
 const el = {
-    box: byId('box'),
     boxTitle: byId('box-title'),
     boxNote: byId('box-note'),
-    matches: byId('matches'),
+    folder: byId('folder'),
     timeLeft: byId('meta-expires'),
+    openings: byId('meta-openings'),
+    locked: byId('meta-locked'),
     loadingText: byId('loading-text'),
     formLink: byId('form-link'),
     inputLink: byId('input-link'),
@@ -68,64 +70,31 @@ function switchView(viewName) {
     }
 }
 
-function setBox(title, { note = '', spent = false } = {}) {
+/** The headline, a line under it, and the folder with [files] when it says something. */
+function setLead(title, { note = '', files = null } = {}) {
     el.boxTitle.textContent = title;
     el.boxNote.textContent = note;
     setHidden(el.boxNote, !note);
-    el.box.classList.toggle('is-spent', spent);
+    setHidden(el.folder, !files);
+    if (files) drawFolder(el.folder, files);
 }
 
 function showError(title, message) {
-    setBox(title);
+    setLead(title);
     setHidden(el.btnRetry, false);
     el.errorMessage.textContent = message;
     switchView('error');
 }
 
-function showGone(title = 'This drop is gone', message = 'It was already opened, or its time ran out. If you did not open it yourself, tell the sender: someone else may have used the link.') {
+function showGone(title = 'This transfer is gone', message = 'It was opened, taken back, or its time ran out. If you were meant to be the only one, tell the sender.') {
     showError(title, message);
-    setBox(title, { spent: true });
-    showMatches(0);
+    setLead(title, { files: [] });
     setHidden(el.btnRetry, true);
-}
-
-// A drop lives for 12 hours at most, so each match stands for one hour.
-const MAX_HOURS = 12;
-const MATCH_SHAPES = `
-    <g class="whole"><rect class="stick" x="4.6" y="10" width="2.8" height="62" rx="0.6"/><ellipse class="head" cx="6" cy="8.5" rx="4.1" ry="7"/></g>
-    <path class="burnt" d="M6 71 V40 C6 30 9.5 29 8.5 21"/>`;
-
-function showMatches(hoursLeft) {
-    if (!el.matches.childElementCount) {
-        for (let i = 0; i < MAX_HOURS; i++) {
-            const match = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            match.setAttribute('viewBox', '0 0 12 72');
-            match.setAttribute('class', 'match');
-            match.style.setProperty('--i', MAX_HOURS - 1 - i);
-            match.innerHTML = MATCH_SHAPES;
-            el.matches.append(match);
-        }
-    }
-    [...el.matches.children].forEach((match, i) => {
-        match.classList.toggle('is-burnt', i >= hoursLeft);
-    });
-    el.matches.setAttribute('aria-label', `${hoursLeft} of ${MAX_HOURS} matches left, one for each hour`);
-    setHidden(el.matches, false);
-    if (hoursLeft === 0) {
-        setHidden(el.timeLeft, true);
-    }
-}
-
-function hideMatches() {
-    setHidden(el.matches, true);
-    setHidden(el.timeLeft, true);
 }
 
 function showTimeLeft(expiresTimestamp) {
     const seconds = Math.max(0, expiresTimestamp - Math.floor(Date.now() / 1000));
     el.timeLeft.textContent = `${formatDuration(seconds)} left`;
-    setHidden(el.timeLeft, false);
-    showMatches(Math.min(MAX_HOURS, Math.ceil(seconds / 3600)));
 }
 
 function formatDuration(seconds) {
@@ -156,15 +125,13 @@ function showPassphraseError(message) {
 }
 
 function showLinkForm() {
-    setBox('Open a drop', { note: 'Paste the Ember link someone sent you.' });
-    hideMatches();
+    setLead('Just the file.', { note: 'Someone sent you an Ember link? Paste it here.', files: [] });
     switchView('input');
 }
 
 async function loadDrop(linkString) {
-    setBox('Checking the link');
-    hideMatches();
-    el.loadingText.textContent = 'Asking the relay…';
+    setLead('Checking the link');
+    el.loadingText.textContent = 'Asking the relay';
     switchView('loading');
 
     try {
@@ -184,7 +151,7 @@ async function loadDrop(linkString) {
     }
 
     if (!parsedLinkData.blobId) {
-        showError('This link is not complete', 'It does not say which drop to open. Copy the whole link again.');
+        showError('This link is not complete', 'It does not say what to open. Copy the whole link again.');
         return;
     }
 
@@ -200,14 +167,14 @@ async function loadDrop(linkString) {
         }
         remoteBlobMetadata = await res.json();
     } catch {
-        showError('The relay did not answer', 'Check your connection, then try again. The drop has not been opened.');
+        showError('The relay did not answer', 'Check your connection, then try again. Nothing has been opened.');
         return;
     }
 
     const { burn } = remoteBlobMetadata;
-    setBox(burn ? 'This drop opens once' : 'A drop is waiting for you', {
-        note: parsedLinkData.isProtected ? 'The sender locked it with a passphrase.' : ''
-    });
+    setLead(burn ? 'This opens once' : 'A transfer for you', { note: 'Ember does not know who sent this. Open it only if you expected it.' });
+    el.openings.textContent = burn ? 'One opening' : 'Opens until it expires';
+    setHidden(el.locked, !parsedLinkData.isProtected);
     showTimeLeft(remoteBlobMetadata.expires_at);
     el.metaBlobId.textContent = parsedLinkData.blobId;
     el.metaSize.textContent = formatBytes(remoteBlobMetadata.size);
@@ -226,12 +193,12 @@ async function handleDownloadAndDecrypt() {
     if (parsedLinkData.isProtected) {
         const passphrase = el.inputPassphrase.value;
         if (!passphrase) {
-            showPassphraseError('Enter the passphrase to open this drop.');
+            showPassphraseError('Enter the passphrase to open this.');
             el.inputPassphrase.focus();
             return;
         }
 
-        el.loadingText.textContent = 'Checking the passphrase…';
+        el.loadingText.textContent = 'Checking the passphrase';
         switchView('loading');
         await new Promise(r => setTimeout(r, 20)); // allow UI update
 
@@ -248,8 +215,8 @@ async function handleDownloadAndDecrypt() {
         masterKey = parsedLinkData.masterKey;
     }
 
-    setBox('Opening the drop');
-    showProgress('Downloading…', 0);
+    setLead('Opening');
+    showProgress('Downloading', 0);
     switchView('progress');
 
     const blobId = parsedLinkData.blobId;
@@ -260,7 +227,7 @@ async function handleDownloadAndDecrypt() {
                 method: 'POST'
             });
             if (claimRes.status === 409) {
-                showGone('Someone else is opening this drop', 'It opens once, and another device or tab got there first.');
+                showGone('Someone else is opening this', 'It opens once, and another device or tab got there first.');
                 return;
             }
             if (claimRes.status === 404 || claimRes.status === 410) {
@@ -286,7 +253,7 @@ async function handleDownloadAndDecrypt() {
     let totalDownloadedBytes = 0;
 
     for (let partNum = 0; partNum < totalParts; partNum++) {
-        showProgress('Downloading…', Math.round((partNum / totalParts) * 80));
+        showProgress('Downloading', Math.round((partNum / totalParts) * 80));
 
         try {
             const partRes = await fetch(`/v1/blobs/${blobId}/parts/${partNum}`, {
@@ -300,13 +267,13 @@ async function handleDownloadAndDecrypt() {
             totalDownloadedBytes += partBytes.length;
         } catch {
             showError('The download stopped', claimToken
-                ? 'Keep this page open and try again within 10 minutes. After that the relay deletes the drop.'
+                ? 'Keep this page open and try again within 10 minutes. After that the relay deletes the transfer.'
                 : 'Check your connection, then try again.');
             return;
         }
     }
 
-    showProgress('Decrypting…', 85);
+    showProgress('Decrypting', 85);
     await new Promise(r => setTimeout(r, 10));
 
     // Concatenate all parts
@@ -322,7 +289,7 @@ async function handleDownloadAndDecrypt() {
         const contentKey = deriveContentKey(masterKey);
         decrypted = decryptDrop(contentKey, fullCiphertext);
     } catch {
-        showError('This drop could not be verified', 'Its contents were damaged or changed on the way, so nothing was opened. Ask the sender for a new link.');
+        showError('This could not be verified', 'Its contents were damaged or changed on the way, so nothing was opened. Ask the sender for a new link.');
         return;
     }
 
@@ -331,7 +298,7 @@ async function handleDownloadAndDecrypt() {
     // without confirmation from the relay.
     let burnConfirmed = !claimToken;
     if (claimToken) {
-        showProgress('Deleting it from the relay…', 95);
+        showProgress('Asking the relay to delete it', 95);
         try {
             const finishRes = await fetch(`/v1/blobs/${blobId}/finish`, {
                 method: 'POST',
@@ -361,9 +328,9 @@ function showResult({ metadata: meta, content }, { burn, burnConfirmed }) {
 
     el.btnSave.href = URL.createObjectURL(new Blob([content], { type: meta.mime || 'application/octet-stream' }));
     el.btnSave.download = filename;
-    el.btnSave.textContent = isText ? 'Save as a text file' : 'Save file';
+    el.btnSave.querySelector('span').textContent = isText ? 'Save as a text file' : 'Save file';
     el.btnSave.classList.toggle('btn-primary', !isText);
-    el.btnSave.classList.toggle('btn-secondary', isText);
+    el.btnSave.classList.toggle('btn-outline', isText);
     el.resFilename.textContent = filename;
     el.resMeta.textContent = formatBytes(meta.size);
     el.textPreview.value = text ?? '';
@@ -372,18 +339,15 @@ function showResult({ metadata: meta, content }, { burn, burnConfirmed }) {
     setHidden(el.fileSummary, isText);
 
     if (!burn) {
-        el.resultBurnStatus.textContent = 'Anyone with the link can open this drop until its time runs out.';
+        el.resultBurnStatus.textContent = 'Anyone with the link can open this until it expires.';
     } else if (burnConfirmed) {
-        el.resultBurnStatus.textContent = 'The relay has deleted this drop. After you close this page, the link will not open again.';
+        el.resultBurnStatus.textContent = 'The relay reports that it deleted this transfer. After you close this page, the link will not open again.';
     } else {
-        el.resultBurnStatus.textContent = 'The relay did not confirm that it deleted this drop. It will be deleted within 10 minutes.';
+        el.resultBurnStatus.textContent = 'The relay did not confirm that it deleted this transfer. It is due for deletion within 10 minutes.';
     }
 
-    setBox(isText ? 'Here is your message' : 'Your file is ready');
+    setLead(isText ? 'Your message' : 'Your file', { files: isText ? null : [{ id: 'received', name: filename }] });
     switchView('result');
-    if (burn) {
-        showMatches(0);
-    }
     if (isText) {
         el.textPreview.style.height = 'auto';
         el.textPreview.style.height = `${el.textPreview.scrollHeight}px`;
@@ -416,19 +380,21 @@ el.formLink.addEventListener('submit', e => {
 
 el.btnCopyText.addEventListener('click', () => {
     navigator.clipboard.writeText(el.textPreview.value).then(() => {
-        el.btnCopyText.textContent = 'Message copied';
+        const label = el.btnCopyText.querySelector('span');
+        label.textContent = 'Message copied';
         setTimeout(() => {
-            el.btnCopyText.textContent = 'Copy message';
+            label.textContent = 'Copy message';
         }, 2000);
     });
 });
 
 // App Initialization
 async function initApp() {
+    drawIcons();
     try {
         await initSodium();
     } catch {
-        showError('This browser cannot open drops', 'It needs WebAssembly, which is missing or turned off here. Try another browser or the Ember app.');
+        showError('This browser cannot open transfers', 'It needs WebAssembly, which is missing or turned off here. Try another browser or the Ember app.');
         return;
     }
     openFromAddress();

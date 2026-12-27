@@ -5,86 +5,97 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:;">
-    <title>Ember: open a drop</title>
+    <title>Ember: open a transfer</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-    <main class="page">
-        <p class="wordmark">Ember</p>
-
-        <!-- The matchbox: one match for each hour a drop can last. -->
-        <header class="box" id="box">
-            <h1 id="box-title">Checking the link</h1>
-            <p id="box-note" class="box-note hidden"></p>
-            <div id="matches" class="matches hidden" role="img"></div>
-            <p id="meta-expires" class="box-time hidden"></p>
+    <div class="page">
+        <header class="brand">
+            <svg viewBox="0 0 168 224" fill="currentColor" aria-hidden="true"><path d="M2 65 L165 2 V55 L50 104 V146 L2 165 Z M2 174 L165 112 V164 L18 222 L2 213 Z"/></svg>
+            ember
         </header>
 
-        <section id="view-input" class="view hidden">
-            <form id="form-link">
-                <label for="input-link">Ember link</label>
-                <input type="text" id="input-link" placeholder="Paste the whole link" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-                <button type="submit" class="btn btn-primary">Check link</button>
-            </form>
-        </section>
+        <div class="lead">
+            <h1 id="box-title">Checking the link</h1>
+            <p id="box-note" class="note hidden"></p>
+            <div id="folder" class="folder-host hidden"></div>
+        </div>
 
-        <section id="view-loading" class="view" aria-live="polite">
-            <div class="bar"><div class="bar-moving"></div></div>
-            <p id="loading-text">Getting ready…</p>
-        </section>
+        <main class="work">
+            <section id="view-input" class="view hidden">
+                <form id="form-link">
+                    <label class="field">Link
+                        <input type="text" id="input-link" placeholder="Paste the whole link" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+                    </label>
+                    <button type="submit" class="btn btn-block">Check link</button>
+                </form>
+            </section>
 
-        <section id="view-details" class="view hidden">
-            <p id="burn-notice" class="burn-notice hidden">It is deleted from the relay as soon as you open it. Be ready to read or save it now.</p>
-            <form id="form-open">
-                <div id="passphrase-container" class="hidden">
-                    <label for="input-passphrase">Passphrase from the sender</label>
-                    <input type="password" id="input-passphrase" autocomplete="off" aria-describedby="passphrase-error">
-                    <p id="passphrase-error" class="field-error hidden" role="alert"></p>
+            <section id="view-loading" class="view" aria-live="polite">
+                <div class="bar"><div class="bar-moving"></div></div>
+                <p id="loading-text" class="fact">Getting ready</p>
+            </section>
+
+            <section id="view-details" class="view hidden">
+                <div class="ticket">
+                    <div class="ticket-stub"><div class="ticket-paper" data-icon="folder">
+                        <div><p class="ticket-name">Unopened transfer</p><p class="fact"><span id="meta-size"></span> encrypted</p></div>
+                    </div></div>
+                    <div class="ticket-body"><div class="ticket-paper">
+                        <p class="ticket-line" data-icon="clock"><span id="meta-expires"></span></p>
+                        <p class="ticket-line" data-icon="eye"><span id="meta-openings"></span></p>
+                        <p id="meta-locked" class="ticket-line hidden" data-icon="lock"><span>Needs the passphrase</span></p>
+                    </div></div>
                 </div>
-                <button id="btn-download" type="submit" class="btn btn-primary">Open drop</button>
-            </form>
-            <details class="more">
-                <summary>Details for reporting a problem</summary>
-                <dl>
-                    <dt>Drop ID</dt><dd id="meta-blob-id"></dd>
-                    <dt>Encrypted size</dt><dd id="meta-size"></dd>
-                    <dt>Parts</dt><dd id="meta-parts"></dd>
-                </dl>
-            </details>
-        </section>
+                <form id="form-open" class="open-form">
+                    <div id="passphrase-container" class="hidden">
+                        <label for="input-passphrase">Passphrase from the sender</label>
+                        <input type="password" id="input-passphrase" autocomplete="off" aria-describedby="passphrase-error">
+                        <p id="passphrase-error" class="problem hidden" role="alert"></p>
+                    </div>
+                    <p id="burn-notice" class="fact hidden">The relay deletes it as soon as you open it. Be ready to read or save it now.</p>
+                    <button id="btn-download" type="submit" class="btn btn-primary">Open</button>
+                </form>
+                <details class="more">
+                    <summary>Details for reporting a problem</summary>
+                    <dl>
+                        <dt>Transfer ID</dt><dd id="meta-blob-id"></dd>
+                        <dt>Parts</dt><dd id="meta-parts"></dd>
+                    </dl>
+                </details>
+            </section>
 
-        <section id="view-progress" class="view hidden" aria-live="polite">
-            <div class="bar"><div class="bar-fill" id="progress-fill"></div></div>
-            <p><span id="progress-status">Downloading…</span> <span id="progress-text" class="number"></span></p>
-        </section>
+            <section id="view-progress" class="view hidden" aria-live="polite">
+                <div class="bar"><div class="bar-fill" id="progress-fill"></div></div>
+                <p class="fact"><span id="progress-status">Downloading</span> <span id="progress-text"></span></p>
+            </section>
 
-        <section id="view-result" class="view hidden">
-            <div class="tray">
+            <section id="view-result" class="view hidden">
                 <div id="text-preview-container" class="hidden">
                     <label for="text-preview" class="visually-hidden">Message</label>
                     <textarea id="text-preview" readonly rows="3"></textarea>
                 </div>
-                <div id="file-summary" class="hidden">
+                <div id="file-summary" class="file hidden">
                     <p id="res-filename" class="file-name"></p>
-                    <p id="res-meta" class="file-meta"></p>
+                    <p id="res-meta" class="small"></p>
                 </div>
-            </div>
-            <div class="actions">
-                <button id="btn-copy-text" type="button" class="btn btn-primary hidden">Copy message</button>
-                <a id="btn-save" class="btn btn-primary" download="">Save file</a>
-            </div>
-            <p id="result-burn-status" class="small"></p>
-        </section>
+                <div class="actions">
+                    <button id="btn-copy-text" type="button" class="btn btn-primary hidden" data-icon="copy"><span>Copy message</span></button>
+                    <a id="btn-save" class="btn btn-primary" download="" data-icon="receive"><span>Save file</span></a>
+                </div>
+                <p id="result-burn-status" class="small"></p>
+            </section>
 
-        <section id="view-error" class="view hidden" role="alert">
-            <p id="error-message"></p>
-            <button id="btn-retry" type="button" class="btn btn-primary">Try again</button>
-        </section>
+            <section id="view-error" class="view hidden" role="alert">
+                <p class="problem" data-icon="alert"><span id="error-message"></span></p>
+                <button id="btn-retry" type="button" class="btn btn-block">Try again</button>
+            </section>
+        </main>
 
         <footer class="small">
-            <p>The drop is decrypted in this browser. The relay never receives the key in your link, but it does supply the code for this page. If that matters to you, open the link in the Ember app instead.</p>
+            <p>This browser decrypts the transfer. The relay never receives the key in your link, but it does supply the code for this page. If that matters to you, open the link in the Ember app instead.</p>
         </footer>
-    </main>
+    </div>
 
     <script type="module" src="/app.js"></script>
 </body>

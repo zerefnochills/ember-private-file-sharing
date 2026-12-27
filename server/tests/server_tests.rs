@@ -1494,7 +1494,7 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     assert_eq!(res.headers().get("x-frame-options").unwrap(), "DENY");
     assert_eq!(res.headers().get("referrer-policy").unwrap(), "no-referrer");
     let body = String::from_utf8(response_bytes(res).await).unwrap();
-    assert!(body.contains("Ember: open a drop"));
+    assert!(body.contains("Ember: open a transfer"));
 
     // 2. GET /d/{id} serves the same index.html with identical security headers
     let req_drop = Request::builder()
@@ -1509,7 +1509,7 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
         "text/html; charset=utf-8"
     );
     let body_drop = String::from_utf8(response_bytes(res_drop).await).unwrap();
-    assert!(body_drop.contains("Ember: open a drop"));
+    assert!(body_drop.contains("Ember: open a transfer"));
     // Relative asset paths would resolve to /d/app.js here, which matches the
     // drop route and returns HTML that the browser refuses to run (A-4).
     assert!(body_drop.contains(r#"src="/app.js""#));
@@ -1547,9 +1547,10 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
 
     // 5. GET /fonts/{name} serves only the bundled fonts
     for (name, status) in [
-        ("anek-regular.woff2", StatusCode::OK),
-        ("anek-semibold.woff2", StatusCode::OK),
-        ("anek-display.woff2", StatusCode::OK),
+        ("inter-medium.woff2", StatusCode::OK),
+        ("inter-semibold.woff2", StatusCode::OK),
+        ("inter-display.woff2", StatusCode::OK),
+        ("mono-regular.woff2", StatusCode::OK),
         ("other.woff2", StatusCode::NOT_FOUND),
     ] {
         let req = Request::builder()

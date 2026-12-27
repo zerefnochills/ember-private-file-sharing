@@ -34,9 +34,10 @@ type Peer = Option<Extension<ConnectInfo<std::net::SocketAddr>>>;
 const INDEX_HTML: &str = include_str!("../../web-receiver/dist/index.html");
 const STYLE_CSS: &str = include_str!("../../web-receiver/dist/style.css");
 const APP_JS: &str = include_str!("../../web-receiver/dist/app.js");
-const FONT_REGULAR: &[u8] = include_bytes!("../../web-receiver/dist/fonts/anek-regular.woff2");
-const FONT_SEMIBOLD: &[u8] = include_bytes!("../../web-receiver/dist/fonts/anek-semibold.woff2");
-const FONT_DISPLAY: &[u8] = include_bytes!("../../web-receiver/dist/fonts/anek-display.woff2");
+const FONT_MEDIUM: &[u8] = include_bytes!("../../web-receiver/dist/fonts/inter-medium.woff2");
+const FONT_SEMIBOLD: &[u8] = include_bytes!("../../web-receiver/dist/fonts/inter-semibold.woff2");
+const FONT_DISPLAY: &[u8] = include_bytes!("../../web-receiver/dist/fonts/inter-display.woff2");
+const FONT_MONO: &[u8] = include_bytes!("../../web-receiver/dist/fonts/mono-regular.woff2");
 
 const CSP_HEADER: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none';";
 
@@ -146,9 +147,10 @@ async fn serve_js() -> Response {
 
 async fn serve_font(AxumPath(name): AxumPath<String>) -> Result<Response, ServerError> {
     let font = match name.as_str() {
-        "anek-regular.woff2" => FONT_REGULAR,
-        "anek-semibold.woff2" => FONT_SEMIBOLD,
-        "anek-display.woff2" => FONT_DISPLAY,
+        "inter-medium.woff2" => FONT_MEDIUM,
+        "inter-semibold.woff2" => FONT_SEMIBOLD,
+        "inter-display.woff2" => FONT_DISPLAY,
+        "mono-regular.woff2" => FONT_MONO,
         _ => return Err(ServerError::NotFound),
     };
     let mut resp = font.into_response();

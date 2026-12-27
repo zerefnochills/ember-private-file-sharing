@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:;">
+    <title>Ember demo: send to a request</title>
+    <!-- styles -->
+</head>
+<body>
+    <div class="page">
+        <header class="brand">
+            <svg viewBox="0 0 168 224" fill="currentColor" aria-hidden="true"><path d="M2 65 L165 2 V55 L50 104 V146 L2 165 Z M2 174 L165 112 V164 L18 222 L2 213 Z"/></svg>
+            ember
+        </header>
+
+        <div class="lead">
+            <h1 id="title" tabindex="-1"></h1>
+            <p id="note" class="note"></p>
+            <div id="folder" class="folder-host"></div>
+        </div>
+
+        <main class="work">
+            <section data-view="request" class="hidden">
+                <dl class="facts">
+                    <div><dt>For</dt><dd>Rental documents</dd></div>
+                    <div><dt>Open until</dt><dd>20:00 today</dd></div>
+                    <div><dt>Accepts</dt><dd>Pictures, PDFs and text</dd></div>
+                    <div><dt>Control</dt><dd>You set the time limit, and you can take files back until they are opened</dd></div>
+                </dl>
+                <button class="btn btn-block" data-go="files" data-icon="plus"><span>Add sample files</span></button>
+            </section>
+
+            <section data-view="files" class="hidden">
+                <ul id="files" class="files"></ul>
+                <div class="option">
+                    <div class="option-head"><h2 id="limit-label">Expires in</h2><output id="limit" class="limit"></output></div>
+                    <div id="ruler" class="ruler"><input id="minutes" type="range" min="1" max="24" value="12" aria-labelledby="limit-label"></div>
+                </div>
+                <label class="option switch"><span><strong>Open once</strong><small>The relay deletes it after the first opening</small></span><input id="once" type="checkbox" checked></label>
+                <button class="btn btn-primary" data-go="match" data-icon="out"><span>Continue</span></button>
+            </section>
+
+            <section data-view="prepare" class="hidden">
+                <div id="board" class="board">
+                    <canvas id="picture" tabindex="0" role="img" aria-label="Sample card. Drag to cover part of it, or press C to cover the next line."></canvas>
+                    <div id="stamp" class="stamp hidden"><b>For flat viewing only</b><span id="stamp-date"></span></div>
+                </div>
+                <p id="cover-state" class="fact" aria-live="polite"></p>
+                <div class="tools">
+                    <button id="do-stamp" class="btn btn-outline" data-icon="stamp"><span>Stamp it</span></button>
+                    <button id="undo" class="btn btn-outline" data-icon="undo"><span>Undo</span></button>
+                </div>
+                <button class="btn btn-primary" id="use-copy"><span>Use this copy</span></button>
+                <p class="small">Covers are solid and become part of a new picture. A stamp discourages reuse. It cannot prevent editing, and it does not make a copy official.</p>
+            </section>
+
+            <section data-view="match" class="hidden">
+                <p class="code">48 21</p>
+                <p class="problem" data-icon="alert"><span>If the codes differ, stop. Someone may have swapped the QR code.</span></p>
+                <div class="actions">
+                    <button class="btn btn-primary" id="matches" data-icon="check"><span>Yes, it matches</span></button>
+                    <button class="btn btn-outline" data-go="stopped"><span>No, stop</span></button>
+                </div>
+            </section>
+
+            <section data-view="sending" class="hidden" aria-live="polite">
+                <div class="bar"><div class="bar-fill" id="sending"></div></div>
+                <p class="fact">Pretending to encrypt and upload</p>
+            </section>
+
+            <section data-view="sent" class="hidden">
+                <div class="printer"><div id="ticket" class="ticket">
+                    <div class="ticket-stub"><div class="ticket-paper" data-icon="folder"><div><p class="ticket-name">Rental documents</p><p class="fact" id="ticket-facts"></p></div></div></div>
+                    <div class="ticket-body"><dl class="ticket-paper">
+                        <div class="ticket-row"><dt>Opening</dt><dd id="row-opening"></dd></div>
+                        <div class="ticket-row"><dt>Relay copy</dt><dd id="row-copy"></dd></div>
+                        <div class="ticket-row"><dt>Time limit</dt><dd id="row-limit"></dd></div>
+                    </dl></div>
+                </div></div>
+                <div class="actions after-ticket">
+                    <button class="btn btn-outline" id="ask"><span>Ask the relay</span></button>
+                    <button class="btn btn-block" id="take-back" data-icon="undo"><span>Take it back</span></button>
+                </div>
+                <p class="small"><span id="keep-open">Keep this page open. It is the only place that can take the files back. </span>Deletion covers the relay. They may have saved a copy.</p>
+            </section>
+
+            <section data-view="stopped" class="hidden"><button class="btn btn-block" data-go="request"><span>Start again</span></button></section>
+            <section data-view="closed" class="hidden"><p class="fact">Requests stay open for 12 hours at most, and the person who made one can close it earlier.</p></section>
+            <section data-view="failed" class="hidden"><button class="btn btn-block" data-go="files"><span>Try again</span></button></section>
+        </main>
+    </div>
+    <p class="demo-strip" role="note">DEMO. Sample files, nothing is sent.</p>
+    <!-- script -->
+</body>
+</html>
