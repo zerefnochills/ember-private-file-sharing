@@ -126,6 +126,7 @@ const tests = {
         await withPage(drop.fragment, async page => {
             await page.goto(drop.url);
             await visible(page, 'view-details');
+            assert.equal(await page.locator('.match:not(.is-burnt)').count(), 12);
             // The stylesheet must load from this URL too, not only the script.
             assert.ok(await page.evaluate(() => document.styleSheets[0].cssRules.length > 0));
             await page.click('#btn-download');
@@ -156,9 +157,7 @@ const tests = {
             await visible(page, 'input-passphrase');
             await page.fill('#input-passphrase', 'wrong');
             await page.click('#btn-download');
-            await visible(page, 'view-error');
-            await page.click('#btn-retry');
-            await visible(page, 'input-passphrase');
+            await visible(page, 'passphrase-error');
             await page.fill('#input-passphrase', passphrase);
             await page.click('#btn-download');
             await visible(page, 'text-preview');
@@ -179,7 +178,7 @@ const tests = {
             await page.click('#btn-download');
             await visible(page, 'text-preview');
             assert.equal(await page.inputValue('#text-preview'), 'second try');
-            assert.match(await page.textContent('#result-burn-status'), /^Drop burned/);
+            assert.match(await page.textContent('#result-burn-status'), /^The relay has deleted this drop/);
         });
     },
 
@@ -198,7 +197,7 @@ const tests = {
             await visible(page, 'view-details');
             await page.click('#btn-download');
             await visible(page, 'view-result');
-            assert.match(await page.textContent('#result-burn-status'), /^Drop burned/);
+            assert.match(await page.textContent('#result-burn-status'), /^The relay has deleted this drop/);
             const saved = await saveDownload(page);
             assert.equal(saved.name, 'sample.bin');
             assert.ok(saved.bytes.equals(bytes), 'saved bytes match the original');
@@ -206,7 +205,7 @@ const tests = {
         await withPage(drop.fragment, async page => {
             await page.goto(drop.url);
             await visible(page, 'view-error');
-            assert.match(await page.textContent('#error-message'), /burned or expired/);
+            assert.match(await page.textContent('#error-message'), /already opened, or its time ran out/);
         });
     }
 };

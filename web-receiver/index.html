@@ -3,134 +3,88 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:;">
-    <title>Ember — Drop Receiver</title>
+    <meta name="color-scheme" content="light dark">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:;">
+    <title>Ember: open a drop</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-    <div class="container">
-        <header class="header">
-            <div class="logo">
-                <span class="logo-icon">&#x1F525;</span>
-                <span class="logo-text">EMBER</span>
-            </div>
-            <span class="badge">Web Receiver v1.0</span>
+    <main class="page">
+        <p class="wordmark">Ember</p>
+
+        <!-- The matchbox: one match for each hour a drop can last. -->
+        <header class="box" id="box">
+            <h1 id="box-title">Checking the link</h1>
+            <p id="box-note" class="box-note hidden"></p>
+            <div id="matches" class="matches hidden" role="img"></div>
+            <p id="meta-expires" class="box-time hidden"></p>
         </header>
 
-        <main class="card">
-            <!-- Warning Banner -->
-            <div class="alert alert-warning" id="trust-warning">
-                <strong>Security Notice:</strong> The web receiver executes code delivered by this relay server host (threat model T3a). For trustless end-to-end verification and stronger isolation, use the native Ember application.
-            </div>
+        <section id="view-input" class="view hidden">
+            <form id="form-link">
+                <label for="input-link">Ember link</label>
+                <input type="text" id="input-link" placeholder="Paste the whole link" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+                <button type="submit" class="btn btn-primary">Check link</button>
+            </form>
+        </section>
 
-            <!-- Initial state: Enter Link or Drop Loaded -->
-            <div id="view-input" class="view hidden">
-                <h2>Receive an Encrypted Drop</h2>
-                <p class="subtitle">Paste an Ember share link below to inspect and decrypt the drop.</p>
-                <form id="form-link">
-                    <div class="form-group">
-                        <label for="input-link">Share Link</label>
-                        <input type="text" id="input-link" placeholder="http://server/d/<blob-id>#<key-payload>" autocomplete="off" spellcheck="false" required>
-                    </div>
-                    <button type="submit" class="btn btn-primary">Open Drop</button>
-                </form>
-            </div>
+        <section id="view-loading" class="view" aria-live="polite">
+            <div class="bar"><div class="bar-moving"></div></div>
+            <p id="loading-text">Getting ready…</p>
+        </section>
 
-            <!-- Loading Spinner / State -->
-            <div id="view-loading" class="view">
-                <div class="spinner"></div>
-                <p id="loading-text">Initializing cryptography engine...</p>
-            </div>
-
-            <!-- Drop Details View -->
-            <div id="view-details" class="view hidden">
-                <h2 id="drop-heading">Encrypted Drop Ready</h2>
-                <div class="meta-grid">
-                    <div class="meta-item">
-                        <span class="meta-label">Blob ID</span>
-                        <span class="meta-value font-mono" id="meta-blob-id">-</span>
-                    </div>
-                    <div class="meta-item">
-                        <span class="meta-label">Encrypted Size</span>
-                        <span class="meta-value" id="meta-size">-</span>
-                    </div>
-                    <div class="meta-item">
-                        <span class="meta-label">Parts</span>
-                        <span class="meta-value" id="meta-parts">-</span>
-                    </div>
-                    <div class="meta-item">
-                        <span class="meta-label">Expires In</span>
-                        <span class="meta-value" id="meta-expires">-</span>
-                    </div>
+        <section id="view-details" class="view hidden">
+            <p id="burn-notice" class="burn-notice hidden">It is deleted from the relay as soon as you open it. Be ready to read or save it now.</p>
+            <form id="form-open">
+                <div id="passphrase-container" class="hidden">
+                    <label for="input-passphrase">Passphrase from the sender</label>
+                    <input type="password" id="input-passphrase" autocomplete="off" aria-describedby="passphrase-error">
+                    <p id="passphrase-error" class="field-error hidden" role="alert"></p>
                 </div>
+                <button id="btn-download" type="submit" class="btn btn-primary">Open drop</button>
+            </form>
+            <details class="more">
+                <summary>Details for reporting a problem</summary>
+                <dl>
+                    <dt>Drop ID</dt><dd id="meta-blob-id"></dd>
+                    <dt>Encrypted size</dt><dd id="meta-size"></dd>
+                    <dt>Parts</dt><dd id="meta-parts"></dd>
+                </dl>
+            </details>
+        </section>
 
-                <div id="burn-notice" class="alert alert-danger hidden">
-                    <strong>Burn After View:</strong> This drop will be permanently erased from the server immediately after completed retrieval.
+        <section id="view-progress" class="view hidden" aria-live="polite">
+            <div class="bar"><div class="bar-fill" id="progress-fill"></div></div>
+            <p><span id="progress-status">Downloading…</span> <span id="progress-text" class="number"></span></p>
+        </section>
+
+        <section id="view-result" class="view hidden">
+            <div class="tray">
+                <div id="text-preview-container" class="hidden">
+                    <label for="text-preview" class="visually-hidden">Message</label>
+                    <textarea id="text-preview" readonly rows="3"></textarea>
                 </div>
-
-                <!-- Passphrase Prompt (if protected) -->
-                <div id="passphrase-container" class="form-group hidden">
-                    <label for="input-passphrase">Passphrase Required</label>
-                    <p class="help-text">This drop is encrypted with a passphrase. Enter it below to unwrap the decryption key.</p>
-                    <input type="password" id="input-passphrase" placeholder="Enter sender passphrase" autocomplete="off">
-                </div>
-
-                <div class="actions">
-                    <button id="btn-download" class="btn btn-primary btn-large">Download &amp; Decrypt</button>
+                <div id="file-summary" class="hidden">
+                    <p id="res-filename" class="file-name"></p>
+                    <p id="res-meta" class="file-meta"></p>
                 </div>
             </div>
-
-            <!-- Decrypting / Progress View -->
-            <div id="view-progress" class="view hidden">
-                <h2>Retrieving &amp; Decrypting</h2>
-                <p class="subtitle" id="progress-status">Claiming drop from relay server...</p>
-                <div class="progress-bar-container">
-                    <div class="progress-bar" id="progress-fill" style="width: 0%;"></div>
-                </div>
-                <p class="progress-label" id="progress-text">0%</p>
+            <div class="actions">
+                <button id="btn-copy-text" type="button" class="btn btn-primary hidden">Copy message</button>
+                <a id="btn-save" class="btn btn-primary" download="">Save file</a>
             </div>
+            <p id="result-burn-status" class="small"></p>
+        </section>
 
-            <!-- Decrypted Result View -->
-            <div id="view-result" class="view hidden">
-                <div class="success-icon">&#x2714;</div>
-                <h2>Decryption Complete</h2>
-                <p class="subtitle" id="result-burn-status">Decrypted in browser using XChaCha20-Poly1305.</p>
+        <section id="view-error" class="view hidden" role="alert">
+            <p id="error-message"></p>
+            <button id="btn-retry" type="button" class="btn btn-primary">Try again</button>
+        </section>
 
-                <div class="file-card">
-                    <div class="file-info">
-                        <div class="file-name" id="res-filename">-</div>
-                        <div class="file-meta font-mono" id="res-meta">-</div>
-                    </div>
-                    <a id="btn-save" class="btn btn-primary" download="">Save File</a>
-                </div>
-
-                <!-- Text preview if kind == text -->
-                <div id="text-preview-container" class="form-group hidden">
-                    <label for="text-preview">Message Content</label>
-                    <textarea id="text-preview" readonly rows="8"></textarea>
-                    <div class="preview-actions">
-                        <button id="btn-copy-text" class="btn btn-secondary">Copy Message</button>
-                    </div>
-                </div>
-
-                <div class="alert alert-info">
-                    <strong>Recipient Notice:</strong> The decrypted content has been processed in your local browser session. The sender cannot revoke local copies once saved.
-                </div>
-            </div>
-
-            <!-- Error View -->
-            <div id="view-error" class="view hidden">
-                <div class="error-icon">&#x26A0;</div>
-                <h2 id="error-title">Error</h2>
-                <p class="error-message" id="error-message">-</p>
-                <button id="btn-retry" class="btn btn-secondary">Try Again</button>
-            </div>
-        </main>
-
-        <footer class="footer">
-            <p>Ember &bull; Account-free, end-to-end encrypted drop relay &bull; AGPL-3.0</p>
+        <footer class="small">
+            <p>The drop is decrypted in this browser. The relay never receives the key in your link, but it does supply the code for this page. If that matters to you, open the link in the Ember app instead.</p>
         </footer>
-    </div>
+    </main>
 
     <script type="module" src="/app.js"></script>
 </body>

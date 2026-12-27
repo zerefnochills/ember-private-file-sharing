@@ -1485,7 +1485,7 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     );
     assert_eq!(
         res.headers().get("content-security-policy").unwrap(),
-        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"
     );
     assert_eq!(
         res.headers().get("x-content-type-options").unwrap(),
@@ -1494,7 +1494,7 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     assert_eq!(res.headers().get("x-frame-options").unwrap(), "DENY");
     assert_eq!(res.headers().get("referrer-policy").unwrap(), "no-referrer");
     let body = String::from_utf8(response_bytes(res).await).unwrap();
-    assert!(body.contains("Ember — Drop Receiver"));
+    assert!(body.contains("Ember: open a drop"));
 
     // 2. GET /d/{id} serves the same index.html with identical security headers
     let req_drop = Request::builder()
@@ -1509,7 +1509,7 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
         "text/html; charset=utf-8"
     );
     let body_drop = String::from_utf8(response_bytes(res_drop).await).unwrap();
-    assert!(body_drop.contains("Ember — Drop Receiver"));
+    assert!(body_drop.contains("Ember: open a drop"));
     // Relative asset paths would resolve to /d/app.js here, which matches the
     // drop route and returns HTML that the browser refuses to run (A-4).
     assert!(body_drop.contains(r#"src="/app.js""#));
@@ -1544,6 +1544,24 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     );
     let bytes_js = response_bytes(res_js).await;
     assert!(!bytes_js.is_empty());
+
+    // 5. GET /fonts/{name} serves only the bundled fonts
+    for (name, status) in [
+        ("anek-regular.woff2", StatusCode::OK),
+        ("anek-semibold.woff2", StatusCode::OK),
+        ("anek-display.woff2", StatusCode::OK),
+        ("other.woff2", StatusCode::NOT_FOUND),
+    ] {
+        let req = Request::builder()
+            .uri(format!("/fonts/{name}"))
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), status, "{name}");
+        if status == StatusCode::OK {
+            assert_eq!(res.headers().get("content-type").unwrap(), "font/woff2");
+        }
+    }
 }
 
 #[tokio::test]

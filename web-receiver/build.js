@@ -22,7 +22,7 @@ async function build() {
         minify: true,
     });
 
-    console.log('Copying static assets (index.html, style.css)...');
+    console.log('Copying static assets (index.html, style.css, fonts)...');
     fs.copyFileSync(
         path.resolve(__dirname, 'index.html'),
         path.resolve(distDir, 'index.html')
@@ -31,6 +31,8 @@ async function build() {
         path.resolve(__dirname, 'style.css'),
         path.resolve(distDir, 'style.css')
     );
+
+    fs.cpSync(path.resolve(__dirname, 'fonts'), path.resolve(distDir, 'fonts'), { recursive: true });
 
     console.log('Build completed successfully -> web-receiver/dist');
 }

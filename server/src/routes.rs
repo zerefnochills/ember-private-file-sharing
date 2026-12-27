@@ -34,8 +34,11 @@ type Peer = Option<Extension<ConnectInfo<std::net::SocketAddr>>>;
 const INDEX_HTML: &str = include_str!("../../web-receiver/dist/index.html");
 const STYLE_CSS: &str = include_str!("../../web-receiver/dist/style.css");
 const APP_JS: &str = include_str!("../../web-receiver/dist/app.js");
+const FONT_REGULAR: &[u8] = include_bytes!("../../web-receiver/dist/fonts/anek-regular.woff2");
+const FONT_SEMIBOLD: &[u8] = include_bytes!("../../web-receiver/dist/fonts/anek-semibold.woff2");
+const FONT_DISPLAY: &[u8] = include_bytes!("../../web-receiver/dist/fonts/anek-display.woff2");
 
-const CSP_HEADER: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none';";
+const CSP_HEADER: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none';";
 
 pub fn public_router(state: AppState) -> Router {
     Router::new()
@@ -43,6 +46,7 @@ pub fn public_router(state: AppState) -> Router {
         .route("/d/{id}", get(serve_drop_page))
         .route("/style.css", get(serve_css))
         .route("/app.js", get(serve_js))
+        .route("/fonts/{name}", get(serve_font))
         .route("/v1/pow/challenge", get(get_pow_challenge))
         .route("/v1/blobs", post(create_blob))
         .route("/v1/blobs/{id}", get(get_metadata).delete(delete_blob))
@@ -137,6 +141,27 @@ async fn serve_js() -> Response {
         HeaderValue::from_static("public, max-age=3600"),
     );
     resp
+}
+
+async fn serve_font(AxumPath(name): AxumPath<String>) -> Result<Response, ServerError> {
+    let font = match name.as_str() {
+        "anek-regular.woff2" => FONT_REGULAR,
+        "anek-semibold.woff2" => FONT_SEMIBOLD,
+        "anek-display.woff2" => FONT_DISPLAY,
+        _ => return Err(ServerError::NotFound),
+    };
+    let mut resp = font.into_response();
+    let headers = resp.headers_mut();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("font/woff2"));
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=3600"),
+    );
+    Ok(resp)
 }
 
 fn client_ip(state: &AppState, peer: &Peer, headers: &HeaderMap) -> std::net::IpAddr {

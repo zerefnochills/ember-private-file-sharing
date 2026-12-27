@@ -9,61 +9,130 @@ import {
     decryptDrop
 } from './crypto.js';
 
-let sodiumInstance = null;
 let parsedLinkData = null;
 let remoteBlobMetadata = null;
 // Claim held for a burn drop: { blobId, token }. Kept across retries, because the
 // relay rejects a second claim and deletes the drop if this one never finishes.
 let heldClaim = null;
 
-// DOM Elements
+const byId = id => document.getElementById(id);
+
 const views = {
-    input: document.getElementById('view-input'),
-    loading: document.getElementById('view-loading'),
-    details: document.getElementById('view-details'),
-    progress: document.getElementById('view-progress'),
-    result: document.getElementById('view-result'),
-    error: document.getElementById('view-error')
+    input: byId('view-input'),
+    loading: byId('view-loading'),
+    details: byId('view-details'),
+    progress: byId('view-progress'),
+    result: byId('view-result'),
+    error: byId('view-error')
 };
 
 const el = {
-    loadingText: document.getElementById('loading-text'),
-    formLink: document.getElementById('form-link'),
-    inputLink: document.getElementById('input-link'),
-    metaBlobId: document.getElementById('meta-blob-id'),
-    metaSize: document.getElementById('meta-size'),
-    metaParts: document.getElementById('meta-parts'),
-    metaExpires: document.getElementById('meta-expires'),
-    burnNotice: document.getElementById('burn-notice'),
-    passphraseContainer: document.getElementById('passphrase-container'),
-    inputPassphrase: document.getElementById('input-passphrase'),
-    btnDownload: document.getElementById('btn-download'),
-    progressStatus: document.getElementById('progress-status'),
-    progressFill: document.getElementById('progress-fill'),
-    progressText: document.getElementById('progress-text'),
-    resFilename: document.getElementById('res-filename'),
-    resMeta: document.getElementById('res-meta'),
-    btnSave: document.getElementById('btn-save'),
-    textPreviewContainer: document.getElementById('text-preview-container'),
-    textPreview: document.getElementById('text-preview'),
-    btnCopyText: document.getElementById('btn-copy-text'),
-    resultBurnStatus: document.getElementById('result-burn-status'),
-    errorTitle: document.getElementById('error-title'),
-    errorMessage: document.getElementById('error-message'),
-    btnRetry: document.getElementById('btn-retry')
+    box: byId('box'),
+    boxTitle: byId('box-title'),
+    boxNote: byId('box-note'),
+    matches: byId('matches'),
+    timeLeft: byId('meta-expires'),
+    loadingText: byId('loading-text'),
+    formLink: byId('form-link'),
+    inputLink: byId('input-link'),
+    burnNotice: byId('burn-notice'),
+    formOpen: byId('form-open'),
+    passphraseContainer: byId('passphrase-container'),
+    inputPassphrase: byId('input-passphrase'),
+    passphraseError: byId('passphrase-error'),
+    metaBlobId: byId('meta-blob-id'),
+    metaSize: byId('meta-size'),
+    metaParts: byId('meta-parts'),
+    progressStatus: byId('progress-status'),
+    progressFill: byId('progress-fill'),
+    progressText: byId('progress-text'),
+    textPreviewContainer: byId('text-preview-container'),
+    textPreview: byId('text-preview'),
+    fileSummary: byId('file-summary'),
+    resFilename: byId('res-filename'),
+    resMeta: byId('res-meta'),
+    btnCopyText: byId('btn-copy-text'),
+    btnSave: byId('btn-save'),
+    resultBurnStatus: byId('result-burn-status'),
+    errorMessage: byId('error-message'),
+    btnRetry: byId('btn-retry')
 };
 
+function setHidden(element, hidden) {
+    element.classList.toggle('hidden', hidden);
+}
+
 function switchView(viewName) {
-    Object.values(views).forEach(v => v.classList.add('hidden'));
-    if (views[viewName]) {
-        views[viewName].classList.remove('hidden');
+    for (const [name, view] of Object.entries(views)) {
+        setHidden(view, name !== viewName);
     }
 }
 
+function setBox(title, { note = '', spent = false } = {}) {
+    el.boxTitle.textContent = title;
+    el.boxNote.textContent = note;
+    setHidden(el.boxNote, !note);
+    el.box.classList.toggle('is-spent', spent);
+}
+
 function showError(title, message) {
-    el.errorTitle.textContent = title;
+    setBox(title);
+    setHidden(el.btnRetry, false);
     el.errorMessage.textContent = message;
     switchView('error');
+}
+
+function showGone(title = 'This drop is gone', message = 'It was already opened, or its time ran out. Ask the sender for a new link.') {
+    showError(title, message);
+    setBox(title, { spent: true });
+    showMatches(0);
+    setHidden(el.btnRetry, true);
+}
+
+// A drop lives for 12 hours at most, so each match stands for one hour.
+const MAX_HOURS = 12;
+const MATCH_SHAPES = `
+    <g class="whole"><rect class="stick" x="4.6" y="10" width="2.8" height="62" rx="0.6"/><ellipse class="head" cx="6" cy="8.5" rx="4.1" ry="7"/></g>
+    <path class="burnt" d="M6 71 V40 C6 30 9.5 29 8.5 21"/>`;
+
+function showMatches(hoursLeft) {
+    if (!el.matches.childElementCount) {
+        for (let i = 0; i < MAX_HOURS; i++) {
+            const match = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            match.setAttribute('viewBox', '0 0 12 72');
+            match.setAttribute('class', 'match');
+            match.style.setProperty('--i', MAX_HOURS - 1 - i);
+            match.innerHTML = MATCH_SHAPES;
+            el.matches.append(match);
+        }
+    }
+    [...el.matches.children].forEach((match, i) => {
+        match.classList.toggle('is-burnt', i >= hoursLeft);
+    });
+    el.matches.setAttribute('aria-label', `${hoursLeft} of ${MAX_HOURS} matches left, one for each hour`);
+    setHidden(el.matches, false);
+    if (hoursLeft === 0) {
+        setHidden(el.timeLeft, true);
+    }
+}
+
+function hideMatches() {
+    setHidden(el.matches, true);
+    setHidden(el.timeLeft, true);
+}
+
+function showTimeLeft(expiresTimestamp) {
+    const seconds = Math.max(0, expiresTimestamp - Math.floor(Date.now() / 1000));
+    el.timeLeft.textContent = `${formatDuration(seconds)} left`;
+    setHidden(el.timeLeft, false);
+    showMatches(Math.min(MAX_HOURS, Math.ceil(seconds / 3600)));
+}
+
+function formatDuration(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    if (hours > 0) return `${hours} h ${minutes} min`;
+    return minutes > 0 ? `${minutes} min` : 'Less than a minute';
 }
 
 function formatBytes(bytes) {
@@ -71,29 +140,37 @@ function formatBytes(bytes) {
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
-function formatRemainingTime(expiresTimestamp) {
-    const now = Math.floor(Date.now() / 1000);
-    const diff = expiresTimestamp - now;
-    if (diff <= 0) return 'Expired';
-    const hours = Math.floor(diff / 3600);
-    const minutes = Math.floor((diff % 3600) / 60);
-    if (hours > 0) {
-        return `${hours}h ${minutes}m`;
-    }
-    return `${minutes}m`;
+function showProgress(label, percent) {
+    el.progressStatus.textContent = label;
+    el.progressFill.style.width = `${percent}%`;
+    el.progressText.textContent = `${percent}%`;
+}
+
+function showPassphraseError(message) {
+    el.passphraseError.textContent = message;
+    setHidden(el.passphraseError, !message);
+    el.inputPassphrase.setAttribute('aria-invalid', String(Boolean(message)));
+}
+
+function showLinkForm() {
+    setBox('Open a drop', { note: 'Paste the Ember link someone sent you.' });
+    hideMatches();
+    switchView('input');
 }
 
 async function loadDrop(linkString) {
+    setBox('Checking the link');
+    hideMatches();
+    el.loadingText.textContent = 'Asking the relay…';
     switchView('loading');
-    el.loadingText.textContent = 'Parsing link payload...';
 
     try {
         parsedLinkData = parseLink(linkString);
-    } catch (err) {
-        showError('Invalid Drop Link', err.message);
+    } catch {
+        showError('This link is not complete', 'Part of it is missing or changed. Copy the whole link again, including everything after the # sign.');
         return;
     }
 
@@ -107,49 +184,38 @@ async function loadDrop(linkString) {
     }
 
     if (!parsedLinkData.blobId) {
-        showError('Missing Blob ID', 'The drop link does not contain a valid relay blob ID.');
+        showError('This link is not complete', 'It does not say which drop to open. Copy the whole link again.');
         return;
     }
-
-    el.loadingText.textContent = 'Querying relay metadata...';
 
     try {
         // Safe GET request: never contains hash fragment, never burns the blob
         const res = await fetch(`/v1/blobs/${parsedLinkData.blobId}`);
-        if (!res.ok) {
-            if (res.status === 404) {
-                throw new Error('Drop not found on relay server (never existed or deleted).');
-            } else if (res.status === 410) {
-                throw new Error('Drop is gone: already burned or expired.');
-            } else {
-                throw new Error(`Server returned HTTP ${res.status}: ${res.statusText}`);
-            }
+        if (res.status === 404 || res.status === 410) {
+            showGone();
+            return;
         }
-
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
         remoteBlobMetadata = await res.json();
-    } catch (err) {
-        showError('Relay Query Failed', err.message);
+    } catch {
+        showError('The relay did not answer', 'Check your connection, then try again. The drop has not been opened.');
         return;
     }
 
-    // Populate details view
+    const { burn } = remoteBlobMetadata;
+    setBox(burn ? 'This drop opens once' : 'A drop is waiting for you', {
+        note: parsedLinkData.isProtected ? 'The sender locked it with a passphrase.' : ''
+    });
+    showTimeLeft(remoteBlobMetadata.expires_at);
     el.metaBlobId.textContent = parsedLinkData.blobId;
     el.metaSize.textContent = formatBytes(remoteBlobMetadata.size);
-    el.metaParts.textContent = `${remoteBlobMetadata.parts} part(s)`;
-    el.metaExpires.textContent = formatRemainingTime(remoteBlobMetadata.expires_at);
-
-    if (remoteBlobMetadata.burn) {
-        el.burnNotice.classList.remove('hidden');
-    } else {
-        el.burnNotice.classList.add('hidden');
-    }
-
-    if (parsedLinkData.isProtected) {
-        el.passphraseContainer.classList.remove('hidden');
-        el.inputPassphrase.value = '';
-    } else {
-        el.passphraseContainer.classList.add('hidden');
-    }
+    el.metaParts.textContent = remoteBlobMetadata.parts;
+    setHidden(el.burnNotice, !burn);
+    setHidden(el.passphraseContainer, !parsedLinkData.isProtected);
+    el.inputPassphrase.value = '';
+    showPassphraseError('');
 
     switchView('details');
 }
@@ -160,52 +226,55 @@ async function handleDownloadAndDecrypt() {
     if (parsedLinkData.isProtected) {
         const passphrase = el.inputPassphrase.value;
         if (!passphrase) {
-            alert('Please enter the passphrase for this drop.');
+            showPassphraseError('Enter the passphrase to open this drop.');
             el.inputPassphrase.focus();
             return;
         }
 
+        el.loadingText.textContent = 'Checking the passphrase…';
         switchView('loading');
-        el.loadingText.textContent = 'Deriving key with Argon2id (memory-hard)...';
         await new Promise(r => setTimeout(r, 20)); // allow UI update
 
         try {
             masterKey = unwrapKey(parsedLinkData.wrapParams, passphrase);
-        } catch (err) {
-            showError('Passphrase Error', 'Failed to unwrap key. Incorrect passphrase or corrupted payload.');
+        } catch {
+            // Nothing has been claimed yet, so a drop that opens once is still intact.
+            switchView('details');
+            showPassphraseError('That passphrase does not match. Check it and try again.');
+            el.inputPassphrase.select();
             return;
         }
     } else {
         masterKey = parsedLinkData.masterKey;
     }
 
+    setBox('Opening the drop');
+    showProgress('Downloading…', 0);
     switchView('progress');
-    el.progressStatus.textContent = 'Preparing retrieval...';
-    el.progressFill.style.width = '0%';
-    el.progressText.textContent = '0%';
 
     const blobId = parsedLinkData.blobId;
     let claimToken = heldClaim?.blobId === blobId ? heldClaim.token : null;
     if (remoteBlobMetadata.burn && !claimToken) {
-        el.progressStatus.textContent = 'Claiming burn-after-view drop...';
         try {
-            const claimRes = await fetch(`/v1/blobs/${parsedLinkData.blobId}/claim`, {
+            const claimRes = await fetch(`/v1/blobs/${blobId}/claim`, {
                 method: 'POST'
             });
+            if (claimRes.status === 409) {
+                showGone('Someone else is opening this drop', 'It opens once, and another device or tab got there first.');
+                return;
+            }
+            if (claimRes.status === 404 || claimRes.status === 410) {
+                showGone();
+                return;
+            }
             if (!claimRes.ok) {
-                if (claimRes.status === 409) {
-                    throw new Error('Drop is already being claimed by another recipient.');
-                } else if (claimRes.status === 410) {
-                    throw new Error('Drop has already been burned.');
-                } else {
-                    throw new Error(`Failed to claim drop (HTTP ${claimRes.status})`);
-                }
+                throw new Error(`HTTP ${claimRes.status}`);
             }
             const claimData = await claimRes.json();
             claimToken = claimData.claim;
             heldClaim = { blobId, token: claimToken };
-        } catch (err) {
-            showError('Claim Failed', err.message);
+        } catch {
+            showError('The relay did not answer', 'Check your connection, then try again.');
             return;
         }
     }
@@ -217,31 +286,27 @@ async function handleDownloadAndDecrypt() {
     let totalDownloadedBytes = 0;
 
     for (let partNum = 0; partNum < totalParts; partNum++) {
-        el.progressStatus.textContent = `Downloading part ${partNum + 1} of ${totalParts}...`;
-        const percent = Math.round((partNum / totalParts) * 80);
-        el.progressFill.style.width = `${percent}%`;
-        el.progressText.textContent = `${percent}%`;
+        showProgress('Downloading…', Math.round((partNum / totalParts) * 80));
 
         try {
-            const partRes = await fetch(`/v1/blobs/${parsedLinkData.blobId}/parts/${partNum}`, {
+            const partRes = await fetch(`/v1/blobs/${blobId}/parts/${partNum}`, {
                 headers: partHeaders
             });
             if (!partRes.ok) {
-                throw new Error(`Failed to download part ${partNum} (HTTP ${partRes.status})`);
+                throw new Error(`HTTP ${partRes.status}`);
             }
-            const partBuf = await partRes.arrayBuffer();
-            const partBytes = new Uint8Array(partBuf);
+            const partBytes = new Uint8Array(await partRes.arrayBuffer());
             downloadedParts.push(partBytes);
             totalDownloadedBytes += partBytes.length;
-        } catch (err) {
-            showError('Download Interrupted', err.message);
+        } catch {
+            showError('The download stopped', claimToken
+                ? 'Keep this page open and try again within 10 minutes. After that the relay deletes the drop.'
+                : 'Check your connection, then try again.');
             return;
         }
     }
 
-    el.progressStatus.textContent = 'Assembling ciphertext stream...';
-    el.progressFill.style.width = '85%';
-    el.progressText.textContent = '85%';
+    showProgress('Decrypting…', 85);
     await new Promise(r => setTimeout(r, 10));
 
     // Concatenate all parts
@@ -252,17 +317,12 @@ async function handleDownloadAndDecrypt() {
         offset += part.length;
     }
 
-    el.progressStatus.textContent = 'Decrypting ciphertext stream (libsodium)...';
-    el.progressFill.style.width = '95%';
-    el.progressText.textContent = '95%';
-    await new Promise(r => setTimeout(r, 10));
-
     let decrypted;
     try {
         const contentKey = deriveContentKey(masterKey);
         decrypted = decryptDrop(contentKey, fullCiphertext);
-    } catch (err) {
-        showError('Decryption Failed', `Tampering or corruption detected: ${err.message}`);
+    } catch {
+        showError('This drop could not be verified', 'Its contents were damaged or changed on the way, so nothing was opened. Ask the sender for a new link.');
         return;
     }
 
@@ -271,9 +331,9 @@ async function handleDownloadAndDecrypt() {
     // without confirmation from the relay.
     let burnConfirmed = !claimToken;
     if (claimToken) {
-        el.progressStatus.textContent = 'Confirming burn-after-view completion...';
+        showProgress('Deleting it from the relay…', 95);
         try {
-            const finishRes = await fetch(`/v1/blobs/${parsedLinkData.blobId}/finish`, {
+            const finishRes = await fetch(`/v1/blobs/${blobId}/finish`, {
                 method: 'POST',
                 headers: { 'X-Claim': claimToken }
             });
@@ -284,59 +344,69 @@ async function handleDownloadAndDecrypt() {
         }
     }
 
-    el.progressFill.style.width = '100%';
-    el.progressText.textContent = '100%';
-
-    // Populate result view
-    const meta = decrypted.metadata;
-    const content = decrypted.content;
-
-    const displayFilename = meta.name || (meta.kind === 'text' ? 'message.txt' : 'download.bin');
-    el.resFilename.textContent = displayFilename;
-    el.resMeta.textContent = `${formatBytes(meta.size)} • ${meta.mime || 'application/octet-stream'}`;
-
-    // Setup download button
-    const blob = new Blob([content], { type: meta.mime || 'application/octet-stream' });
-    const blobUrl = URL.createObjectURL(blob);
-    el.btnSave.href = blobUrl;
-    el.btnSave.download = displayFilename;
-
-    if (claimToken && burnConfirmed) {
-        el.resultBurnStatus.textContent = 'Drop burned from relay server. Decrypted in local session.';
-    } else if (claimToken) {
-        el.resultBurnStatus.textContent = 'Decrypted locally. The relay did not confirm deletion; the drop may remain available until the claim expires.';
-    } else {
-        el.resultBurnStatus.textContent = 'Decrypted in browser session using XChaCha20-Poly1305.';
-    }
-
-    // Text preview if kind == text
-    if (meta.kind === 'text') {
-        try {
-            const decodedText = new TextDecoder('utf-8', { fatal: true }).decode(content);
-            el.textPreview.value = decodedText;
-            el.textPreviewContainer.classList.remove('hidden');
-        } catch {
-            el.textPreviewContainer.classList.add('hidden');
-        }
-    } else {
-        el.textPreviewContainer.classList.add('hidden');
-    }
-
-    switchView('result');
+    showResult(decrypted, { burn: Boolean(claimToken), burnConfirmed });
 }
 
-// Event Listeners
-el.btnDownload.addEventListener('click', handleDownloadAndDecrypt);
+function showResult({ metadata: meta, content }, { burn, burnConfirmed }) {
+    let text = null;
+    if (meta.kind === 'text') {
+        try {
+            text = new TextDecoder('utf-8', { fatal: true }).decode(content);
+        } catch {
+            // Not valid text after all: offer it as a file below.
+        }
+    }
+    const isText = text !== null;
+    const filename = meta.name || (meta.kind === 'text' ? 'message.txt' : 'download.bin');
 
-el.btnRetry.addEventListener('click', () => {
+    el.btnSave.href = URL.createObjectURL(new Blob([content], { type: meta.mime || 'application/octet-stream' }));
+    el.btnSave.download = filename;
+    el.btnSave.textContent = isText ? 'Save as a text file' : 'Save file';
+    el.btnSave.classList.toggle('btn-primary', !isText);
+    el.btnSave.classList.toggle('btn-secondary', isText);
+    el.resFilename.textContent = filename;
+    el.resMeta.textContent = formatBytes(meta.size);
+    el.textPreview.value = text ?? '';
+    setHidden(el.btnCopyText, !isText);
+    setHidden(el.textPreviewContainer, !isText);
+    setHidden(el.fileSummary, isText);
+
+    if (!burn) {
+        el.resultBurnStatus.textContent = 'Anyone with the link can open this drop until its time runs out.';
+    } else if (burnConfirmed) {
+        el.resultBurnStatus.textContent = 'The relay has deleted this drop. After you close this page, the link will not open again.';
+    } else {
+        el.resultBurnStatus.textContent = 'The relay did not confirm that it deleted this drop. It will be deleted within 10 minutes.';
+    }
+
+    setBox(isText ? 'Here is your message' : 'Your file is ready');
+    switchView('result');
+    if (burn) {
+        showMatches(0);
+    }
+    if (isText) {
+        el.textPreview.style.height = 'auto';
+        el.textPreview.style.height = `${el.textPreview.scrollHeight}px`;
+    }
+}
+
+function openFromAddress() {
     if (window.location.hash) {
         loadDrop(window.location.href);
     } else {
-        switchView('input');
+        showLinkForm();
     }
+}
+
+// Event Listeners
+el.formOpen.addEventListener('submit', e => {
+    e.preventDefault();
+    handleDownloadAndDecrypt();
 });
 
-el.formLink.addEventListener('submit', (e) => {
+el.btnRetry.addEventListener('click', openFromAddress);
+
+el.formLink.addEventListener('submit', e => {
     e.preventDefault();
     const val = el.inputLink.value.trim();
     if (val) {
@@ -346,9 +416,9 @@ el.formLink.addEventListener('submit', (e) => {
 
 el.btnCopyText.addEventListener('click', () => {
     navigator.clipboard.writeText(el.textPreview.value).then(() => {
-        el.btnCopyText.textContent = 'Copied!';
+        el.btnCopyText.textContent = 'Message copied';
         setTimeout(() => {
-            el.btnCopyText.textContent = 'Copy Message';
+            el.btnCopyText.textContent = 'Copy message';
         }, 2000);
     });
 });
@@ -356,17 +426,12 @@ el.btnCopyText.addEventListener('click', () => {
 // App Initialization
 async function initApp() {
     try {
-        sodiumInstance = await initSodium();
-    } catch (err) {
-        showError('Engine Initialization Failed', 'Could not initialize libsodium WebAssembly engine: ' + err.message);
+        await initSodium();
+    } catch {
+        showError('This browser cannot open drops', 'It needs WebAssembly, which is missing or turned off here. Try another browser or the Ember app.');
         return;
     }
-
-    if (window.location.hash) {
-        loadDrop(window.location.href);
-    } else {
-        switchView('input');
-    }
+    openFromAddress();
 }
 
 initApp();
