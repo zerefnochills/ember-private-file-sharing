@@ -149,7 +149,7 @@ fun ReceiptScreen(
                 BlockButton(stringResource(R.string.action_forget), onForget, style = ButtonStyle.Outline, enabled = !busy)
             } else {
                 BlockButton(stringResource(R.string.action_check), onCheck, style = ButtonStyle.Outline, enabled = !busy)
-                BlockButton(stringResource(R.string.action_take_back), onTakeBack, icon = EmberIcons.TakeBack, enabled = !busy)
+                BlockButton(stringResource(R.string.action_take_back), onTakeBack, icon = EmberIcons.Close, enabled = !busy)
             }
         },
     ) {

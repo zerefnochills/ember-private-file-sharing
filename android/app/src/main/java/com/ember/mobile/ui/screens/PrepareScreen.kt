@@ -225,6 +225,8 @@ private fun Canvas(
                                 follow(moved)
                                 from = start
                                 val finished = drag(moved.id, ::follow)
+                                // Up to where the finger lifted, which a slow phone may not report as a move.
+                                if (finished) currentEvent.changes.firstOrNull { !it.pressed }?.let(::follow)
                                 from = null
                                 if (finished && tool == Tool.Cover) {
                                     val cover = Cover.between(start.x / size.width, start.y / size.height, to.x / size.width, to.y / size.height)

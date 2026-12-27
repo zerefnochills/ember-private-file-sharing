@@ -102,7 +102,9 @@ fun ExpiryRuler(label: String, minutes: Int, onChange: (Int) -> Unit, modifier: 
                             if (start == null) {
                                 // A lifted finger is a tap; a consumed pointer means the page is scrolling.
                                 val last = currentEvent.changes.firstOrNull { it.id == down.id }
-                                if (last != null && !last.pressed && !last.isConsumed) select(at(last.position.x))
+                                // A slow phone can report a swipe as only a start and an end. That is not a tap.
+                                val still = last != null && (last.position - down.position).getDistance() < viewConfiguration.touchSlop
+                                if (still && !last.pressed && !last.isConsumed) select(at(last.position.x))
                             } else {
                                 select(at(start.position.x))
                                 horizontalDrag(start.id) { touch ->

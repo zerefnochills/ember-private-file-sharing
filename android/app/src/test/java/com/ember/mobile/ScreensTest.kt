@@ -147,18 +147,27 @@ class ScreensTest {
             up()
         }
         compose.runOnIdle { assertEquals("never beyond 12 hours", MAX_DROP_MINUTES, minutes) }
+        // Scrolling past the ruler must not change the time, even when only its ends are reported.
+        ruler.performTouchInput {
+            down(Offset(width * 0.4f, height * 0.9f))
+            updatePointerTo(0, Offset(width * 0.4f, height * -4f))
+            up()
+        }
+        compose.runOnIdle { assertEquals(MAX_DROP_MINUTES, minutes) }
         ruler.performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
         compose.runOnIdle { assertEquals(150, minutes) }
     }
 
     @Test
-    fun aCoverStartsWhereTheFingerWentDown() {
+    fun aCoverReachesFromWhereTheFingerWentDownToWhereItLifted() {
         var used: Preparation? = null
         val card = com.ember.mobile.demo.DemoData(app).specimenPicture
         compose.setContent { EmberTheme { PrepareScreen(card, Preparation(), "today", null, {}) { used = it } } }
         compose.onNodeWithContentDescription(app.getString(R.string.picture_copy)).performTouchInput {
             down(Offset(width * 0.30f, height * 0.40f))
-            for (i in 1..20) moveTo(Offset(width * (0.30f + 0.4f * i / 20), height * (0.40f + 0.1f * i / 20)))
+            for (i in 1..12) moveTo(Offset(width * (0.30f + 0.4f * i / 20), height * (0.40f + 0.1f * i / 20)))
+            // The rest of the way arrives only with the finger lifting.
+            updatePointerTo(0, Offset(width * 0.70f, height * 0.50f))
             up()
         }
         node(R.string.action_use_copy).performClick()
