@@ -945,6 +945,17 @@ Entries:
   - Web receiver: redesigned with an earlier look (12 matches) that still has to be brought in line with the app; a wrong passphrase is corrected in place; `unsafe-inline` removed from the CSP; fonts served by the relay.
 - Tests run and results: 42 Android JVM tests (2 against a local `ember-server` through `EMBER_TEST_RELAY`), lint, dependency scan, R8 release build, server tests and 5 browser tests passed. Instrumentation tests were updated and compile, but were not run.
 - Exact next step: owner confirms the look; port it to the web receiver; then run `scripts/check-android.sh` with the API 34 emulator.
+
+### 2026-12-27, Claude, Ember v1 Phase 0 and Phase 1 (branch claude/ember-v1, replaces the look of claude/ui-redesign)
+- Owner decisions: the sender decides; Receive is the main feature; Cover and Stamp prepare a picture before sending; 12 hours stays the limit; both people compare a code before a request accepts files; chat stays hidden for launch; Exchange, Rooms, Nearby, Knock and unattended receiving are deferred. The orange folder design is the approved look.
+- Phase 0: metadata removal for JPEG, PNG, WebP and PDF rebuilds files from an allow-list; the relay keeps a short record of why a transfer ended and gives it only to the holder of the delete token; texts no longer claim more than the app can know.
+- Phase 1, real and connected to the working transfer system: all Android send, open, activity, receipt and settings screens, and the web receiver page.
+- Phase 1, demo only: multiple files, asking for files, the match code and the received folder. Android: `android/app/src/debug/.../demo/`, debug builds only, no relay client and no file access. Browser: `npm --prefix web-receiver run demo` writes one file; the relay does not serve it and its policy refuses every connection.
+- `Features.kt` holds the switches. Cover and Stamp work on the device but are on in debug builds only until reviewed.
+- Defaults changed with the approved design: 6 hours and Open once on.
+- Black text is used on orange everywhere, because white on this orange is 3.4:1.
+- Not done: nothing was run on a phone or emulator. No cryptography was changed. `cargo deny` reports published advisories for `snow`, `dryoc`, `curve25519-dalek` and `url`, all at the versions already on `main`; the three cryptographic ones need a reviewed update.
+- Exact next step: owner reviews the interface. Then design review for the multi-file format and for requests before any of it is built.
 ```
 
 ---

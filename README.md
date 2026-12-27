@@ -164,6 +164,8 @@ cargo build -p ember-server -p ember-cli
 npm run test:e2e
 ```
 
+`npm --prefix web-receiver run demo` builds `web-receiver/demo/dist/ember-demo.html`, a sample of sending files to a request. It uses invented files and sends nothing. The Android debug build has a similar demo under Settings.
+
 </details>
 
 <details>
