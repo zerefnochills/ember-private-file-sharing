@@ -1,143 +1,256 @@
 package com.ember.mobile
 
 import android.Manifest
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
+import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import java.util.concurrent.Executors
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
-import com.ember.mobile.core.inspectLink
 import com.ember.mobile.core.EmberCrypto
+import com.ember.mobile.core.inspectLink
+import java.io.FileInputStream
+import java.util.concurrent.Executors
+import kotlinx.coroutines.delay
 
-private enum class EmberPage { Send, Receive }
+private enum class Screen { Home, Message, File, Sent, SentList, Link, Scan, Drop, Opened }
 
-@androidx.compose.runtime.Composable
-fun EmberHome(initialLink: String?, onShareLink: (String) -> Unit) {
+/** The link shown after sending. It holds the key, so it stays in memory only. */
+private data class SentLink(val link: String, val passphrase: String?, val drop: SentDrop)
+
+private fun nowSeconds(): Long = System.currentTimeMillis() / 1_000
+
+/** The build ships with a placeholder relay until a real one is configured. */
+private fun isUsableRelay(host: String): Boolean = host.isNotBlank() && !host.trim().endsWith(".invalid")
+
+@Composable
+fun EmberHome(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onShareLink: (String) -> Unit) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val resourceContext = remember(context, configuration) {
-        context.createConfigurationContext(configuration)
-    }
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    var busy by remember { mutableStateOf(false) }
-    var page by remember { mutableStateOf(EmberPage.Send) }
-    var status by remember { mutableStateOf(resourceContext.getString(R.string.status_idle)) }
-    var termsAccepted by remember(context) {
-        mutableStateOf(context.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
-            .getBoolean("terms_accepted_v1", false))
-    }
-    var showPrivacyPolicy by remember { mutableStateOf(false) }
+    val preferences = remember(context) { context.getSharedPreferences("ember_app", Context.MODE_PRIVATE) }
+    val sentDrops = remember(context) { SentDrops(context) }
 
-    var relayHost by remember { mutableStateOf(BuildConfig.EMBER_RELAY_HOST) }
-    var sendText by remember { mutableStateOf("") }
-    var sendPassphrase by remember { mutableStateOf("") }
-    var burnAfterView by remember { mutableStateOf(false) }
-    var shareLink by remember { mutableStateOf("") }
-    var sharePassphraseForThread by remember { mutableStateOf("") }
+    var screen by remember { mutableStateOf(Screen.Home) }
+    var notice by remember { mutableStateOf<Notice?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var now by remember { mutableLongStateOf(nowSeconds()) }
+    var termsAccepted by remember { mutableStateOf(preferences.getBoolean("terms_accepted_v1", false)) }
+    var relayHost by remember {
+        mutableStateOf(preferences.getString("relay_host", null) ?: BuildConfig.EMBER_RELAY_HOST)
+    }
+
+    // Sending
+    var message by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf(SendOptions()) }
+    var pendingFile by remember { mutableStateOf<PreparedFileSend?>(null) }
+    var sentLink by remember { mutableStateOf<SentLink?>(null) }
+    var sentList by remember { mutableStateOf(sentDrops.read(nowSeconds())) }
+    var sentStates by remember { mutableStateOf(emptyMap<String, SentDropState>()) }
+
+    // Receiving
+    var receiveLink by remember { mutableStateOf("") }
+    var receivePassphrase by remember { mutableStateOf("") }
+    var prepared by remember { mutableStateOf<PreparedFileReceive?>(null) }
+    var receivedText by remember { mutableStateOf<String?>(null) }
+    var verifiedFile by remember { mutableStateOf<VerifiedFileReceive?>(null) }
+    var fileSaved by remember { mutableStateOf(false) }
+    var blockedDropKeys by remember { mutableStateOf(DropBlocklist.read(context)) }
+
+    // Chat
     var activeThread by remember { mutableStateOf<ThreadCoordinator?>(null) }
     var activeThreadLink by remember { mutableStateOf("") }
     var threadUiState by remember { mutableStateOf(ThreadUiState()) }
 
-    var receiveLink by remember { mutableStateOf(initialLink.orEmpty()) }
-    var receivePassphrase by remember { mutableStateOf("") }
-    var prepared by remember { mutableStateOf<PreparedTextReceive?>(null) }
-    var preparedFile by remember { mutableStateOf<PreparedFileReceive?>(null) }
-    var pendingSendFile by remember { mutableStateOf<PreparedFileSend?>(null) }
-    var verifiedFile by remember { mutableStateOf<VerifiedFileReceive?>(null) }
-    var receivedText by remember { mutableStateOf("") }
+    // Dialogs
+    var showPrivacyPolicy by remember { mutableStateOf(false) }
+    var showRelayDialog by remember { mutableStateOf(false) }
     var showBurnConfirmation by remember { mutableStateOf(false) }
-    var showScanner by remember { mutableStateOf(false) }
-    var blockedDropKeys by remember(context) { mutableStateOf(DropBlocklist.read(context)) }
-    val currentDropInfo = remember(receiveLink) {
-        runCatching { inspectLink(receiveLink.trim()) }.getOrNull()
+    var showLeaveFile by remember { mutableStateOf(false) }
+    var showBlockConfirmation by remember { mutableStateOf(false) }
+    var takingBack by remember { mutableStateOf<SentDrop?>(null) }
+    var reportDraft by remember { mutableStateOf<ReportDraft?>(null) }
+    var pendingReport by remember { mutableStateOf<PendingReport?>(null) }
+
+    val receiveInfo = remember(receiveLink) {
+        receiveLink.trim().takeIf(String::isNotEmpty)?.let { runCatching { inspectLink(it) }.getOrNull() }
     }
-    val currentBlockKey = currentDropInfo?.let { DropBlocklist.key(it.host, it.blobId) }
-    val currentDropBlocked = currentBlockKey != null && currentBlockKey in blockedDropKeys
-    val threadDropInfo = remember(activeThreadLink) {
+    val receiveBlockKey = receiveInfo?.let { DropBlocklist.key(it.host, it.blobId) }
+    val threadInfo = remember(activeThreadLink) {
         activeThreadLink.takeIf(String::isNotBlank)?.let { runCatching { inspectLink(it.trim()) }.getOrNull() }
     }
-    val reportLink = if (activeThread != null) activeThreadLink else receiveLink
-    val reportDropInfo = if (activeThread != null) threadDropInfo else currentDropInfo
-    val reportTargetId = if (activeThread != null) threadUiState.rendezvousMailboxId else reportDropInfo?.blobId.orEmpty()
-    val reportTargetType = if (activeThread != null) "mailbox" else "blob"
-    val reportText = if (activeThread != null) {
-        threadUiState.messages.joinToString("\n") { "${it.senderHandle}: ${it.text}" }
-    } else {
-        receivedText
+    val inThread = activeThread != null
+    val reportInfo = if (inThread) threadInfo else receiveInfo
+
+    fun showError(text: String) {
+        notice = Notice(text, isError = true)
     }
-    val activeBlockKey = if (activeThread != null) {
-        threadDropInfo?.let { DropBlocklist.key(it.host, it.blobId) }
-    } else {
-        currentBlockKey
+
+    fun go(next: Screen) {
+        notice = null
+        screen = next
     }
-    var showReportDialog by remember { mutableStateOf(false) }
-    var showReportConfirmation by remember { mutableStateOf(false) }
-    var pendingReport by remember { mutableStateOf<PendingReport?>(null) }
-    var showBlockConfirmation by remember { mutableStateOf(false) }
-    var reportReason by remember(resourceContext) { mutableStateOf(resourceContext.getString(R.string.default_report_reason)) }
-    var reportNotes by remember { mutableStateOf("") }
-    var includeReportText by remember { mutableStateOf(false) }
-    var includeReportKey by remember { mutableStateOf(false) }
+
+    /** Wipes everything about the drop being received. */
+    fun clearReceived() {
+        prepared?.close()
+        prepared = null
+        verifiedFile?.close()
+        verifiedFile = null
+        receivedText = null
+        fileSaved = false
+        reportDraft = null
+        pendingReport = null
+    }
+
+    fun openLink(link: String) {
+        clearReceived()
+        receiveLink = link
+        receivePassphrase = ""
+        go(Screen.Link)
+    }
+
+    fun goHome() {
+        clearReceived()
+        receiveLink = ""
+        receivePassphrase = ""
+        pendingFile?.close()
+        pendingFile = null
+        sentLink = null
+        options = SendOptions()
+        sentList = sentDrops.read(nowSeconds())
+        go(Screen.Home)
+    }
+
+    fun <T> runTask(operation: () -> T, onSuccess: (T) -> Unit) {
+        if (busy) return
+        busy = true
+        notice = Notice(resources.getString(R.string.status_working), busy = true)
+        executor.execute {
+            val result = runCatching(operation)
+            mainHandler.post {
+                busy = false
+                notice = null
+                now = nowSeconds()
+                result.fold(onSuccess) { error -> showError(transferErrorMessage(resources, error)) }
+            }
+        }
+    }
+
+    fun reportProgress(stage: String) {
+        mainHandler.post { if (busy) notice = Notice(progressMessage(resources, stage), busy = true) }
+    }
 
     fun openContact() {
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BuildConfig.EMBER_GRIEVANCE_EMAIL}"))
         runCatching { context.startActivity(intent) }
-            .onFailure { status = resourceContext.getString(R.string.contact_email_unavailable) }
+            .onFailure { showError(resources.getString(R.string.contact_email_unavailable)) }
+    }
+
+    fun prepareFile(uri: Uri) {
+        runTask({
+            val info = queryPickedFile(context, uri)
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException(resources.getString(R.string.error_open_selected_file))
+            input.use {
+                FileDropTransfer.prepareForSend(
+                    input = it, name = info.name, mime = info.mime, size = info.size, cacheDir = context.cacheDir,
+                )
+            }
+        }) { candidate ->
+            pendingFile?.close()
+            pendingFile = candidate
+            go(Screen.File)
+        }
+    }
+
+    fun send(isFile: Boolean, upload: (String, SendOptions, (CreatedBlob) -> Unit) -> String) {
+        if (!isUsableRelay(relayHost)) {
+            showError(resources.getString(R.string.relay_missing))
+            return
+        }
+        val host = relayHost.trim()
+        val chosen = options
+        runTask({
+            var created: CreatedBlob? = null
+            val link = upload(host, chosen) { created = it }
+            val blob = checkNotNull(created)
+            SentLink(
+                link, chosen.passphraseOrNull,
+                SentDrop(host, blob.id, blob.deleteToken, blob.expiresAt.toLong(), chosen.opensOnce, isFile),
+            )
+        }) { sent ->
+            sentList = sentDrops.add(sent.drop, nowSeconds())
+            sentLink = sent
+            message = ""
+            pendingFile?.close()
+            pendingFile = null
+            options = SendOptions()
+            go(Screen.Sent)
+        }
+    }
+
+    fun refreshSent() {
+        val drops = sentDrops.read(nowSeconds())
+        sentList = drops
+        if (drops.isEmpty()) return
+        runTask({ drops.associate { it.blobId to SentDrops.check(it) } }) { states ->
+            sentStates = states
+            if (states.values.any { it == SentDropState.Unknown }) {
+                showError(resources.getString(R.string.sent_check_failed))
+            }
+        }
+    }
+
+    fun takeBack(drop: SentDrop) {
+        runTask({ SentDrops.takeBack(drop) }) { deleted ->
+            sentList = sentDrops.remove(drop.blobId, nowSeconds())
+            if (screen == Screen.Sent) goHome()
+            notice = Notice(resources.getString(if (deleted) R.string.take_back_done else R.string.take_back_too_late))
+        }
+    }
+
+    fun showThread(link: String, crypto: EmberCrypto, ownsCrypto: Boolean, role: ThreadRole) {
+        if (activeThread != null) return
+        threadUiState = ThreadUiState()
+        activeThreadLink = link
+        activeThread = ThreadCoordinator(
+            crypto = crypto,
+            ownsCrypto = ownsCrypto,
+            relay = RelayClient.fromRelayHost(inspectLink(link.trim()).host),
+            role = role,
+        ) { next -> threadUiState = next }
     }
 
     fun closeThread() {
@@ -145,173 +258,91 @@ fun EmberHome(initialLink: String?, onShareLink: (String) -> Unit) {
         activeThread = null
         activeThreadLink = ""
         threadUiState = ThreadUiState()
-        status = resourceContext.getString(R.string.thread_closed)
+        notice = Notice(resources.getString(R.string.thread_closed))
     }
 
-    fun showThread(link: String, crypto: EmberCrypto, ownsCrypto: Boolean, role: ThreadRole) {
-        if (activeThread != null) return
-        val linkInfo = inspectLink(link.trim())
-        threadUiState = ThreadUiState()
-        activeThreadLink = link
-        activeThread = ThreadCoordinator(
-            crypto = crypto,
-            ownsCrypto = ownsCrypto,
-            relay = RelayClient.fromRelayHost(linkInfo.host),
-            role = role,
-        ) { next -> threadUiState = next }
-    }
-
-    DisposableEffect(activeThread, lifecycleOwner) {
-        val coordinator = activeThread
-        if (coordinator == null) {
-            onDispose { }
-        } else {
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> coordinator.setVisible(true)
-                    Lifecycle.Event.ON_PAUSE -> coordinator.setVisible(false)
-                    Lifecycle.Event.ON_STOP -> coordinator.setVisible(false)
-                    else -> Unit
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            coordinator.setVisible(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-                coordinator.close()
+    val saveFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val verified = verifiedFile
+        if (uri == null) {
+            // Keep the file: a drop that opens once cannot be downloaded again.
+            if (verified != null) notice = Notice(resources.getString(R.string.status_not_saved))
+        } else if (verified != null) {
+            runTask({
+                val output = context.contentResolver.openOutputStream(uri, "w")
+                    ?: throw IllegalStateException(resources.getString(R.string.error_open_destination))
+                output.use { sink -> FileInputStream(verified.file).use { source -> copyAndWipe(source, sink) } }
+            }) {
+                verified.close()
+                fileSaved = true
             }
         }
     }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) prepareFile(uri)
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) go(Screen.Scan) else showError(resources.getString(R.string.camera_permission_denied))
+    }
+
+    fun scan() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            go(Screen.Scan)
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun openDrop() {
+        val selected = prepared ?: return
+        runTask({ DropReceiver.open(selected, context.cacheDir, ::reportProgress) }) { drop ->
+            // `prepared` stays open until the user leaves, so they can still join the chat.
+            when (drop) {
+                is ReceivedDrop.Text -> receivedText = drop.text
+                is ReceivedDrop.SavedFile -> verifiedFile = drop.file
+            }
+            go(Screen.Opened)
+        }
+    }
+
     LaunchedEffect(Unit) {
         executor.execute {
             context.cacheDir.listFiles().orEmpty()
                 .filter { it.isFile && (it.name.startsWith("ember-verified-") || it.name.startsWith("ember-send-")) }
                 .forEach(FileDropTransfer::wipeAndDelete)
         }
-    }
-    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            showScanner = true
-        } else {
-            status = resourceContext.getString(R.string.camera_permission_denied)
-        }
-    }
-    LaunchedEffect(initialLink) {
-        if (initialLink != null) {
-            showReportDialog = false
-            includeReportText = false
-            includeReportKey = false
-            prepared?.close()
-            prepared = null
-            preparedFile?.close()
-            preparedFile = null
-            verifiedFile?.close()
-            verifiedFile = null
-            receiveLink = initialLink
-            receivedText = ""
-            page = EmberPage.Receive
+        while (true) {
+            delay(20_000)
+            now = nowSeconds()
         }
     }
 
-    fun <T> runTask(operation: () -> T, onSuccess: (T) -> Unit = {}) {
-        if (busy) return
-        busy = true
-        status = resourceContext.getString(R.string.status_working)
-        executor.execute {
-            val result = runCatching(operation)
-            mainHandler.post {
-                busy = false
-                result.fold(
-                    onSuccess = { value ->
-                        status = resourceContext.getString(R.string.status_ready)
-                        onSuccess(value)
-                    },
-                    onFailure = { error -> status = transferErrorMessage(resourceContext, error) },
-                )
+    LaunchedEffect(incoming, termsAccepted) {
+        if (incoming == null || !termsAccepted || busy) return@LaunchedEffect
+        when (incoming) {
+            is IncomingShare.Link -> openLink(incoming.link)
+            is IncomingShare.Message -> {
+                message = incoming.text
+                go(Screen.Message)
             }
+            is IncomingShare.SharedFile -> prepareFile(incoming.uri)
         }
+        onIncomingHandled()
     }
 
-    val saveFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val verified = verifiedFile
-        if (uri == null) {
-            verified?.close()
-            verifiedFile = null
-            status = resourceContext.getString(R.string.status_save_canceled)
-        } else if (verified != null) {
-            runTask({
-                val output = context.contentResolver.openOutputStream(uri, "w")
-                    ?: throw IllegalStateException(resourceContext.getString(R.string.error_open_destination))
-                output.use { sink ->
-                    FileInputStream(verified.file).use { source ->
-                        val buffer = ByteArray(64 * 1024)
-                        try {
-                            while (true) {
-                                val count = source.read(buffer)
-                                if (count < 0) break
-                                if (count > 0) sink.write(buffer, 0, count)
-                            }
-                        } finally {
-                            buffer.fill(0)
-                        }
-                    }
-                }
-                resourceContext.getString(R.string.status_file_saved)
-            }) { message ->
-                verified.close()
-                if (verifiedFile === verified) verifiedFile = null
-                status = message
+    DisposableEffect(activeThread, lifecycleOwner) {
+        val coordinator = activeThread ?: return@DisposableEffect onDispose { }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> coordinator.setVisible(true)
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> coordinator.setVisible(false)
+                else -> Unit
             }
         }
-    }
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runTask({
-                val info = queryPickedFile(context, uri)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileDropTransfer.prepareForSend(
-                        input = input,
-                        name = info.name,
-                        mime = info.mime,
-                        size = info.size,
-                        cacheDir = context.cacheDir,
-                    )
-                } ?: throw IllegalStateException(resourceContext.getString(R.string.error_open_selected_file))
-            }) { candidate ->
-                pendingSendFile?.close()
-                pendingSendFile = candidate
-                status = resourceContext.getString(R.string.status_file_prepared)
-            }
-        }
-    }
-
-    fun openPreparedDrop() {
-        val selected = prepared ?: return
-        runTask({
-            TextDropTransfer.receive(selected) { stage ->
-                mainHandler.post { if (busy) status = localizedProgress(resourceContext, stage) }
-            }
-        }) { plaintext ->
-            receivedText = plaintext
-            selected.close()
-            if (prepared === selected) prepared = null
-            status = resourceContext.getString(R.string.status_text_received)
-        }
-    }
-
-    fun openPreparedFile() {
-        val selected = preparedFile ?: return
-        runTask({
-            FileDropTransfer.receive(selected, context.cacheDir) { stage ->
-                mainHandler.post { if (busy) status = localizedProgress(resourceContext, stage) }
-            }
-        }) { verified ->
-            selected.close()
-            if (preparedFile === selected) preparedFile = null
-            verifiedFile?.close()
-            verifiedFile = verified
-            status = resourceContext.getString(R.string.status_file_verified)
-            saveFilePicker.launch(verified.metadata.name.safeSuggestedFileName())
+        lifecycleOwner.lifecycle.addObserver(observer)
+        coordinator.setVisible(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            coordinator.close()
         }
     }
 
@@ -320,542 +351,396 @@ fun EmberHome(initialLink: String?, onShareLink: (String) -> Unit) {
             activeThread?.close()
             executor.shutdownNow()
             prepared?.close()
-            preparedFile?.close()
             verifiedFile?.close()
-            pendingSendFile?.close()
+            pendingFile?.close()
         }
     }
 
-    if (showBurnConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showBurnConfirmation = false },
-            title = { Text(stringResource(R.string.burn_dialog_title)) },
-            text = {
-                Text(stringResource(R.string.burn_dialog_message))
-            },
-            confirmButton = {
-                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
-                    showBurnConfirmation = false
-                    if (preparedFile != null) openPreparedFile() else openPreparedDrop()
-                }) { Text(stringResource(R.string.action_open_once)) }
-            },
-            dismissButton = { TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showBurnConfirmation = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
-
-    if (showReportDialog) {
-        AlertDialog(
-            onDismissRequest = { showReportDialog = false },
-            title = { Text(stringResource(R.string.report_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.report_fields_notice))
-                    OutlinedTextField(
-                        value = reportReason,
-                        onValueChange = { reportReason = it.take(80) },
-                        label = { Text(stringResource(R.string.report_reason)) },
-                        singleLine = true,
-                    )
-                    OutlinedTextField(
-                        value = reportNotes,
-                        onValueChange = { reportNotes = it.take(2_000) },
-                        label = { Text(stringResource(R.string.report_note)) },
-                        minLines = 2,
-                        maxLines = 4,
-                    )
-                    if (reportText.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = includeReportText,
-                                onCheckedChange = { includeReportText = it },
-                                modifier = Modifier.semantics {
-                                    contentDescription = resourceContext.getString(R.string.report_include_text_accessibility, RelayClient.MAX_REPORT_TEXT_CHARS)
-                                },
-                            )
-                            Text(stringResource(R.string.report_include_text, RelayClient.MAX_REPORT_TEXT_CHARS))
-                        }
-                    }
-                    val canIncludeKey = reportDropInfo != null && !reportDropInfo.passphraseProtected &&
-                        reportLink.substringAfter('#', "").isNotBlank()
-                    if (canIncludeKey) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = includeReportKey,
-                                onCheckedChange = { includeReportKey = it },
-                                modifier = Modifier.semantics {
-                                    contentDescription = resourceContext.getString(R.string.report_include_key_accessibility)
-                                },
-                            )
-                            Text(stringResource(R.string.report_include_key))
-                        }
-                    } else if (reportDropInfo?.passphraseProtected == true) {
-                        Text(stringResource(R.string.report_protected_link))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(modifier = Modifier.heightIn(min = 48.dp),
-                    enabled = !busy && reportReason.isNotBlank(),
-                    onClick = {
-                        val info = reportDropInfo ?: return@TextButton
-                        val note = reportNotes.trim().takeIf(String::isNotEmpty)
-                        pendingReport = buildPendingReport(
-                            host = info.host,
-                            targetId = reportTargetId,
-                            targetType = reportTargetType,
-                            reason = reportReason.trim(),
-                            notes = note,
-                            decryptedText = reportText,
-                            availableLinkKey = reportLink.substringAfter('#', "").takeIf {
-                                !info.passphraseProtected && it.isNotBlank()
-                            },
-                            passphraseProtected = info.passphraseProtected,
-                            isThread = activeThread != null,
-                            includeText = includeReportText,
-                            includeKey = includeReportKey,
-                        )
-                        showReportDialog = false
-                        showReportConfirmation = true
-                    },
-                ) { Text(stringResource(R.string.action_send_report)) }
-            },
-            dismissButton = { TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showReportDialog = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
-
-    if (showReportConfirmation) {
-        val pending = pendingReport
-        if (pending != null) {
-            ReportConfirmationDialog(
-                report = pending,
-                onConfirm = {
-                    showReportConfirmation = false
-                    runTask({
-                        RelayClient.fromRelayHost(pending.host).submitReport(
-                            blobId = pending.targetId,
-                            targetType = pending.targetType,
-                            reason = pending.reason,
-                            notes = pending.notes,
-                            content = pending.content,
-                            linkKey = pending.linkKey,
-                        )
-                    }) { receipt ->
-                        status = resourceContext.getString(R.string.status_report_sent_details, receipt.id)
-                        reportNotes = ""
-                        includeReportText = false
-                        includeReportKey = false
-                        pendingReport = null
-                    }
-                },
-                onReview = {
-                    showReportConfirmation = false
-                    showReportDialog = true
-                },
-            )
+    fun back() {
+        when {
+            busy -> Unit
+            screen == Screen.Opened && verifiedFile != null && !fileSaved -> showLeaveFile = true
+            screen == Screen.Scan -> go(if (receiveLink.isBlank()) Screen.Home else Screen.Link)
+            screen == Screen.Drop -> {
+                clearReceived()
+                go(Screen.Link)
+            }
+            else -> goHome()
         }
     }
 
-    if (showBlockConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showBlockConfirmation = false },
-            title = { Text(stringResource(R.string.block_title)) },
-            text = { Text(stringResource(R.string.block_message)) },
-            confirmButton = {
-                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
-                    val key = activeBlockKey ?: return@TextButton
-                    blockedDropKeys = DropBlocklist.update(context, blockedDropKeys, key, blocked = true)
-                    if (activeThread != null) {
-                        closeThread()
-                    }
-                    prepared?.close()
-                    prepared = null
-                    preparedFile?.close()
-                    preparedFile = null
-                    verifiedFile?.close()
-                    verifiedFile = null
-                    receivedText = ""
-                    receivePassphrase = ""
-                    showBlockConfirmation = false
-                    status = resourceContext.getString(R.string.status_drop_blocked)
-                }) { Text(stringResource(R.string.action_block_drop)) }
-            },
-            dismissButton = { TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showBlockConfirmation = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
+    val startReport = { reportDraft = ReportDraft(resources.getString(R.string.default_report_reason)) }
 
-    val homeModifier = if (termsAccepted) {
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)
+    if (!termsAccepted) {
+        TermsAcceptanceScreen(
+            onAccept = {
+                preferences.edit().putBoolean("terms_accepted_v1", true).apply()
+                termsAccepted = true
+            },
+            onContact = ::openContact,
+            onPrivacy = { showPrivacyPolicy = true },
+        )
+    } else if (inThread) {
+        BackHandler { closeThread() }
+        ThreadScreen(
+            state = threadUiState,
+            onSend = { activeThread?.send(it) },
+            onClose = ::closeThread,
+            onReport = startReport,
+            onBlock = { showBlockConfirmation = true },
+        )
     } else {
-        Modifier.fillMaxSize()
-    }
-    Column(
-        modifier = homeModifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (!termsAccepted) {
-            TermsAcceptanceScreen(
-                onAccept = {
-                    context.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
-                        .edit().putBoolean("terms_accepted_v1", true).apply()
-                    termsAccepted = true
+        BackHandler(enabled = screen != Screen.Home) { back() }
+        when (screen) {
+            Screen.Home -> HomeScreen(
+                notice = notice,
+                sentCount = sentList.size,
+                menu = {
+                    HomeMenu(
+                        onRelay = { showRelayDialog = true },
+                        onPrivacy = { showPrivacyPolicy = true },
+                        onContact = ::openContact,
+                        onVectors = {
+                            runTask({ SharedVectorRunner.run(context) }) { count ->
+                                notice = Notice(resources.getString(R.string.status_vectors_passed, count))
+                            }
+                        },
+                    )
                 },
-                onContact = ::openContact,
-                onPrivacy = { showPrivacyPolicy = true },
-            )
-        } else {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-        Text(stringResource(R.string.tagline), style = MaterialTheme.typography.bodyMedium)
-        TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = ::openContact) {
-            Text(stringResource(R.string.contact_grievance_email, BuildConfig.EMBER_GRIEVANCE_EMAIL))
-        }
-        TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showPrivacyPolicy = true }) {
-            Text(stringResource(R.string.privacy_policy))
-        }
-        if (activeThread != null) {
-            ThreadScreen(
-                state = threadUiState,
-                onSend = { activeThread?.send(it) },
-                onClose = { closeThread() },
-                onReport = {
-                    reportReason = resourceContext.getString(R.string.default_report_reason)
-                    reportNotes = ""
-                    includeReportText = false
-                    includeReportKey = false
-                    showReportDialog = true
+                enabled = !busy,
+                onMessage = { go(Screen.Message) },
+                onPhoto = { filePicker.launch(arrayOf("image/*", "video/*")) },
+                onFile = { filePicker.launch(arrayOf("*/*")) },
+                onScan = ::scan,
+                onPaste = { openLink(emberLinkOnClipboard(context).orEmpty()) },
+                onSentList = {
+                    go(Screen.SentList)
+                    refreshSent()
                 },
-                onBlock = { showBlockConfirmation = true },
             )
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = { page = EmberPage.Send }) { Text(stringResource(R.string.tab_send)) }
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = { page = EmberPage.Receive }) { Text(stringResource(R.string.tab_receive)) }
-            }
-
-            if (page == EmberPage.Send) {
-            OutlinedTextField(
-                value = relayHost,
-                onValueChange = { relayHost = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.field_relay_host)) },
-                placeholder = { Text(stringResource(R.string.relay_host_example)) },
-                singleLine = true,
-                enabled = !busy,
-            )
-            OutlinedTextField(
-                value = sendText,
-                onValueChange = { sendText = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.field_send_text)) },
-                minLines = 5,
-                enabled = !busy,
-            )
-            OutlinedTextField(
-                value = sendPassphrase,
-                onValueChange = { sendPassphrase = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.field_send_passphrase)) },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                enabled = !busy,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = burnAfterView,
-                    onCheckedChange = { burnAfterView = it },
-                    enabled = !busy,
-                    modifier = Modifier.size(48.dp).semantics {
-                        contentDescription = resourceContext.getString(R.string.burn_after_view)
-                    },
-                )
-                Text(stringResource(R.string.burn_after_view))
-            }
-            Button(modifier = Modifier.heightIn(min = 48.dp),
-                enabled = !busy && sendText.isNotBlank() && relayHost.isNotBlank(),
-                onClick = {
-                    val host = relayHost
-                    val text = sendText
-                    val passphrase = sendPassphrase.takeIf(String::isNotEmpty)
-                    val burn = burnAfterView
-                    runTask({
-                        TextDropTransfer.send(host, text, passphrase, burn, onProgress = { stage ->
-                            mainHandler.post { if (busy) status = localizedProgress(resourceContext, stage) }
-                        })
-                    }) { generatedLink ->
-                        shareLink = generatedLink
-                        sharePassphraseForThread = passphrase.orEmpty()
-                        sendText = ""
-                        sendPassphrase = ""
-                        status = resourceContext.getString(R.string.status_text_ready)
+            Screen.Message -> MessageScreen(
+                message = message,
+                onMessage = { message = it },
+                options = options,
+                onOptions = { options = it },
+                notice = notice,
+                busy = busy,
+                onBack = ::back,
+                onSend = {
+                    val text = message
+                    send(isFile = false) { host, chosen, onCreated ->
+                        TextDropTransfer.send(
+                            host, text, chosen.passphraseOrNull, chosen.opensOnce, chosen.ttlSeconds, onCreated, ::reportProgress,
+                        )
                     }
                 },
-            ) { Text(stringResource(if (busy) R.string.action_sending else R.string.action_encrypt_send)) }
-            Button(modifier = Modifier.heightIn(min = 48.dp),
-                enabled = !busy && relayHost.isNotBlank(),
-                onClick = {
-                    pendingSendFile?.close()
-                    pendingSendFile = null
-                    filePicker.launch(arrayOf("*/*"))
-                },
-            ) { Text(stringResource(R.string.action_choose_file)) }
-            pendingSendFile?.let { selected ->
-                Text(stringResource(R.string.selected_file, selected.name.safeSuggestedFileName(), selected.size))
-                Text(metadataSummaryMessage(resourceContext, selected.summary))
-                Button(modifier = Modifier.heightIn(min = 48.dp),
-                    enabled = !busy && relayHost.isNotBlank(),
-                    onClick = {
-                        val host = relayHost.trim()
-                        val passphrase = sendPassphrase.takeIf(String::isNotEmpty)
-                        val burn = burnAfterView
-                        runTask({
-                            FileInputStream(selected.file).use { input ->
+            )
+            Screen.File -> pendingFile?.let { file ->
+                FileScreen(
+                    name = file.name.safeSuggestedFileName(),
+                    size = Formatter.formatShortFileSize(context, file.size),
+                    hiddenDetails = metadataSummaryMessage(resources, file.summary),
+                    detailsRemain = file.summary.requiresExplicitPassThrough,
+                    options = options,
+                    onOptions = { options = it },
+                    notice = notice,
+                    busy = busy,
+                    onBack = ::back,
+                    onSend = {
+                        send(isFile = true) { host, chosen, onCreated ->
+                            FileInputStream(file.file).use { input ->
                                 FileDropTransfer.send(
                                     relayHost = host,
                                     input = input,
-                                    name = selected.name,
-                                    mime = selected.mime,
-                                    size = selected.size,
-                                    passphrase = passphrase,
-                                    burn = burn,
-                                    onProgress = { stage -> mainHandler.post { if (busy) status = localizedProgress(resourceContext, stage) } },
+                                    name = file.name,
+                                    mime = file.mime,
+                                    size = file.size,
+                                    passphrase = chosen.passphraseOrNull,
+                                    burn = chosen.opensOnce,
+                                    ttlSeconds = chosen.ttlSeconds,
+                                    onCreated = onCreated,
+                                    onProgress = ::reportProgress,
                                 )
                             }
-                        }) { generatedLink ->
-                            selected.close()
-                            if (pendingSendFile === selected) pendingSendFile = null
-                            shareLink = generatedLink
-                            sharePassphraseForThread = passphrase.orEmpty()
-                            sendPassphrase = ""
-                            status = resourceContext.getString(R.string.status_file_ready)
                         }
-                    },
-                ) {
-                    Text(
-                        when {
-                            busy -> resourceContext.getString(R.string.action_sending_file)
-                            selected.summary.requiresExplicitPassThrough -> resourceContext.getString(R.string.action_send_without_stripping)
-                            else -> resourceContext.getString(R.string.action_send_file)
-                        },
-                    )
-                }
-                TextButton(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                    selected.close()
-                    if (pendingSendFile === selected) pendingSendFile = null
-                    status = resourceContext.getString(R.string.status_file_deleted)
-                }) { Text(stringResource(R.string.action_cancel_selected_file)) }
-            }
-
-            if (shareLink.isNotEmpty()) {
-                Text(stringResource(R.string.label_share_link), style = MaterialTheme.typography.titleMedium)
-                SelectionContainer { Text(shareLink, modifier = Modifier.fillMaxWidth()) }
-                LinkQrCode(shareLink)
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = { onShareLink(shareLink) }) { Text(stringResource(R.string.action_share_link)) }
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                    val link = shareLink
-                    val phrase = sharePassphraseForThread.takeIf(String::isNotEmpty)
-                    runTask({ EmberCrypto.fromLink(link, phrase) }) { crypto ->
-                        showThread(link, crypto, ownsCrypto = true, role = ThreadRole.Initiator)
-                    }
-                }) { Text(stringResource(R.string.thread_start)) }
-            }
-        } else {
-            Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                    showScanner = true
-                } else {
-                    cameraPermission.launch(Manifest.permission.CAMERA)
-                }
-            }) { Text(stringResource(R.string.action_scan_qr)) }
-            if (showScanner) {
-                QrScanner(
-                    onLink = { link ->
-                        prepared?.close()
-                        prepared = null
-                        preparedFile?.close()
-                        preparedFile = null
-                        verifiedFile?.close()
-                        verifiedFile = null
-                        receiveLink = link
-                        receivedText = ""
-                        showScanner = false
-                        status = resourceContext.getString(R.string.status_link_scanned)
-                    },
-                    onError = {
-                        showScanner = false
-                        status = resourceContext.getString(R.string.status_camera_error)
                     },
                 )
-                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showScanner = false }) { Text(stringResource(R.string.action_close_scanner)) }
             }
-            OutlinedTextField(
-                value = receiveLink,
-                onValueChange = {
-                    if (it != receiveLink) {
-                        prepared?.close()
-                        prepared = null
-                        preparedFile?.close()
-                        preparedFile = null
-                        verifiedFile?.close()
-                        verifiedFile = null
-                        receivedText = ""
-                        showReportDialog = false
-                        includeReportText = false
-                        includeReportKey = false
-                    }
-                    receiveLink = it
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.field_receive_link)) },
-                minLines = 2,
-                enabled = !busy,
-            )
-            if (currentDropBlocked) {
-                Text(stringResource(R.string.blocked_drop_notice))
-                TextButton(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                    blockedDropKeys = DropBlocklist.update(context, blockedDropKeys, currentBlockKey, blocked = false)
-                    status = resourceContext.getString(R.string.status_drop_unblocked)
-                }) { Text(stringResource(R.string.action_unblock_drop)) }
-            }
-            OutlinedTextField(
-                value = receivePassphrase,
-                onValueChange = { receivePassphrase = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.field_receive_passphrase)) },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                enabled = !busy,
-            )
-            Button(modifier = Modifier.heightIn(min = 48.dp),
-                enabled = !busy && receiveLink.isNotBlank() && !currentDropBlocked,
-                onClick = {
-                    prepared?.close()
-                    prepared = null
-                    preparedFile?.close()
-                    preparedFile = null
-                    receivedText = ""
-                    val link = receiveLink
-                    val passphrase = receivePassphrase.takeIf(String::isNotEmpty)
-                    runTask({ TextDropTransfer.prepareReceive(link, passphrase) }) { candidate ->
-                        prepared = candidate
-                        preparedFile?.close()
-                        preparedFile = null
-                        receivePassphrase = ""
-                        status = if (candidate.metadata.burn) {
-                            resourceContext.getString(R.string.status_one_view_ready_text)
-                        } else {
-                            resourceContext.getString(R.string.status_ready_text)
+            Screen.Sent -> sentLink?.let { sent ->
+                SentScreen(
+                    link = sent.link,
+                    opensOnce = sent.drop.opensOnce,
+                    hours = hoursLeft(sent.drop.expiresAt, now),
+                    timeLeft = timeLeft(sent.drop.expiresAt, now),
+                    notice = notice,
+                    busy = busy,
+                    onBack = ::back,
+                    onShare = { onShareLink(sent.link) },
+                    onChat = {
+                        runTask({ EmberCrypto.fromLink(sent.link, sent.passphrase) }) { crypto ->
+                            showThread(sent.link, crypto, ownsCrypto = true, role = ThreadRole.Initiator)
                         }
+                    },
+                    onTakeBack = { takingBack = sent.drop },
+                )
+            }
+            Screen.SentList -> SentListScreen(
+                drops = sentList,
+                states = sentStates,
+                nowSeconds = now,
+                notice = notice,
+                busy = busy,
+                onBack = ::back,
+                onRefresh = ::refreshSent,
+                onTakeBack = { takingBack = it },
+                onForget = { sentList = sentDrops.remove(it.blobId, nowSeconds()) },
+            )
+            Screen.Link -> LinkScreen(
+                link = receiveLink,
+                onLink = {
+                    receiveLink = it
+                    notice = null
+                },
+                linkIsBroken = receiveLink.isNotBlank() && receiveInfo == null,
+                needsPassphrase = receiveInfo?.passphraseProtected == true,
+                passphrase = receivePassphrase,
+                onPassphrase = { receivePassphrase = it },
+                blocked = receiveBlockKey in blockedDropKeys,
+                onUnblock = {
+                    receiveBlockKey?.let {
+                        blockedDropKeys = DropBlocklist.update(context, blockedDropKeys, it, blocked = false)
+                        notice = Notice(resources.getString(R.string.status_drop_unblocked))
                     }
                 },
-            ) { Text(stringResource(R.string.action_check_link)) }
-
-            prepared?.let { candidate ->
-                Text(stringResource(R.string.parts_expiry, candidate.metadata.parts, candidate.metadata.expiresAt))
-                if (candidate.metadata.burn) {
-                    Text(stringResource(R.string.burn_drop_warning))
-                }
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                    if (candidate.metadata.burn) showBurnConfirmation = true else openPreparedDrop()
-                }) { Text(stringResource(if (busy) R.string.action_receiving else R.string.action_receive_text)) }
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                    showThread(receiveLink, candidate.crypto, ownsCrypto = false, role = ThreadRole.Responder)
-                }) { Text(stringResource(R.string.thread_join)) }
-            }
-            Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy && receiveLink.isNotBlank() && !currentDropBlocked, onClick = {
-                prepared?.close()
-                prepared = null
-                preparedFile?.close()
-                preparedFile = null
-                val link = receiveLink
-                val passphrase = receivePassphrase.takeIf(String::isNotEmpty)
-                runTask({ FileDropTransfer.prepareReceive(link, passphrase) }) { candidate ->
-                    preparedFile = candidate
-                    receivePassphrase = ""
-                    status = if (candidate.metadata.burn) {
-                        resourceContext.getString(R.string.status_one_view_ready_file)
-                    } else {
-                        resourceContext.getString(R.string.status_ready_file)
+                notice = notice,
+                busy = busy,
+                onBack = ::back,
+                onScan = ::scan,
+                onCheck = {
+                    val link = receiveLink
+                    val passphrase = receivePassphrase.takeIf { receiveInfo?.passphraseProtected == true }
+                    runTask({ FileDropTransfer.prepareReceive(link, passphrase) }) { candidate ->
+                        clearReceived()
+                        prepared = candidate
+                        receivePassphrase = ""
+                        go(Screen.Drop)
                     }
-                }
-            }) { Text(stringResource(R.string.action_check_file_link)) }
-            preparedFile?.let { candidate ->
-                Text(stringResource(R.string.parts_expiry, candidate.metadata.parts, candidate.metadata.expiresAt))
-                if (candidate.metadata.burn) Text(stringResource(R.string.burn_file_warning))
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                    if (candidate.metadata.burn) showBurnConfirmation = true else openPreparedFile()
-                }) { Text(stringResource(if (busy) R.string.action_receiving else R.string.action_receive_save_file)) }
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                    showThread(receiveLink, candidate.crypto, ownsCrypto = false, role = ThreadRole.Responder)
-                }) { Text(stringResource(R.string.thread_join)) }
+                },
+            )
+            Screen.Scan -> ScanScreen(
+                onLink = { openLink(it) },
+                onError = {
+                    go(Screen.Link)
+                    showError(resources.getString(R.string.status_camera_error))
+                },
+                onBack = ::back,
+            )
+            Screen.Drop -> prepared?.let { drop ->
+                val expiresAt = drop.metadata.expiresAt.toLong()
+                DropScreen(
+                    opensOnce = drop.metadata.burn,
+                    hours = hoursLeft(expiresAt, now),
+                    timeLeft = timeLeft(expiresAt, now),
+                    notice = notice,
+                    busy = busy,
+                    onBack = ::back,
+                    onOpen = { if (drop.metadata.burn) showBurnConfirmation = true else openDrop() },
+                    onChat = { showThread(receiveLink, drop.crypto, ownsCrypto = false, role = ThreadRole.Responder) },
+                    onReport = startReport,
+                    onBlock = { showBlockConfirmation = true },
+                )
             }
-            verifiedFile?.let { verified ->
-                Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                    saveFilePicker.launch(verified.metadata.name.safeSuggestedFileName())
-                }) { Text(stringResource(R.string.action_choose_save_location)) }
-            }
-            if (receivedText.isNotEmpty()) {
-                Text(stringResource(R.string.label_verified_text), style = MaterialTheme.typography.titleMedium)
-                SelectionContainer { Text(receivedText, modifier = Modifier.fillMaxWidth()) }
-            }
-            if (currentDropInfo != null && (prepared != null || preparedFile != null ||
-                    verifiedFile != null || receivedText.isNotEmpty())
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                        reportReason = resourceContext.getString(R.string.default_report_reason)
-                        reportNotes = ""
-                        includeReportText = false
-                        includeReportKey = false
-                        showReportDialog = true
-                    }) { Text(stringResource(R.string.action_report_drop)) }
-                    Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = { showBlockConfirmation = true }) { Text(stringResource(R.string.action_block_drop)) }
-                }
-            }
-        }
-
-            Button(modifier = Modifier.heightIn(min = 48.dp), enabled = !busy, onClick = {
-                runTask({ SharedVectorRunner.run(context) }) { count -> status = resourceContext.getString(R.string.status_vectors_passed, count) }
-            }) { Text(stringResource(R.string.action_run_test_vectors)) }
-        }
-        Text(
-            status,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        if (busy) Text(stringResource(R.string.status_keep_open), style = MaterialTheme.typography.bodySmall)
+            Screen.Opened -> OpenedScreen(
+                message = receivedText,
+                fileName = verifiedFile?.metadata?.name?.safeSuggestedFileName(),
+                fileSize = verifiedFile?.let { Formatter.formatShortFileSize(context, it.metadata.size.toLong()) }.orEmpty(),
+                opensOnce = prepared?.metadata?.burn == true,
+                saved = fileSaved,
+                notice = notice,
+                busy = busy,
+                onBack = ::back,
+                onSave = { verifiedFile?.let { saveFilePicker.launch(it.metadata.name.safeSuggestedFileName()) } },
+                onChat = { prepared?.let { showThread(receiveLink, it.crypto, ownsCrypto = false, role = ThreadRole.Responder) } },
+                onReport = startReport,
+                onBlock = { showBlockConfirmation = true },
+            )
         }
     }
+
     if (showPrivacyPolicy) PrivacyPolicyDialog(onDismiss = { showPrivacyPolicy = false })
-}
 
-@androidx.compose.runtime.Composable
-private fun LinkQrCode(link: String) {
-    val bitmap = remember(link) {
-        runCatching {
-            val hints = mapOf(EncodeHintType.MARGIN to 1)
-            val matrix = QRCodeWriter().encode(link, BarcodeFormat.QR_CODE, 512, 512, hints)
-            Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888).apply {
-                for (y in 0 until matrix.height) {
-                    for (x in 0 until matrix.width) {
-                        setPixel(x, y, if (matrix[x, y]) 0xFF000000.toInt() else -1)
-                    }
-                }
-            }
-        }.getOrNull()
-    }
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap.asImageBitmap(),
-            contentDescription = stringResource(R.string.qr_link_description),
-            modifier = Modifier.size(240.dp),
-            contentScale = ContentScale.Fit,
+    if (showRelayDialog) {
+        RelayDialog(
+            current = relayHost,
+            onSave = {
+                relayHost = it.trim()
+                preferences.edit().putString("relay_host", relayHost).apply()
+                showRelayDialog = false
+                notice = null
+            },
+            onDismiss = { showRelayDialog = false },
         )
-        HorizontalDivider()
+    }
+
+    if (showBurnConfirmation) {
+        ConfirmDialog(
+            stringResource(R.string.burn_dialog_title), stringResource(R.string.burn_dialog_message),
+            stringResource(R.string.action_open_once), stringResource(R.string.action_cancel),
+            onConfirm = {
+                showBurnConfirmation = false
+                openDrop()
+            },
+            onDismiss = { showBurnConfirmation = false },
+        )
+    }
+
+    if (showLeaveFile) {
+        ConfirmDialog(
+            stringResource(R.string.leave_file_title), stringResource(R.string.leave_file_message),
+            stringResource(R.string.action_leave), stringResource(R.string.action_stay),
+            onConfirm = {
+                showLeaveFile = false
+                goHome()
+            },
+            onDismiss = { showLeaveFile = false },
+        )
+    }
+
+    takingBack?.let { drop ->
+        ConfirmDialog(
+            stringResource(R.string.take_back_title), stringResource(R.string.take_back_message),
+            stringResource(R.string.action_take_back), stringResource(R.string.action_cancel),
+            onConfirm = {
+                takingBack = null
+                takeBack(drop)
+            },
+            onDismiss = { takingBack = null },
+        )
+    }
+
+    if (showBlockConfirmation) {
+        ConfirmDialog(
+            stringResource(R.string.block_title), stringResource(R.string.block_message),
+            stringResource(R.string.action_block_drop), stringResource(R.string.action_cancel),
+            onConfirm = {
+                showBlockConfirmation = false
+                val key = reportInfo?.let { DropBlocklist.key(it.host, it.blobId) }
+                if (key != null) {
+                    blockedDropKeys = DropBlocklist.update(context, blockedDropKeys, key, blocked = true)
+                    if (inThread) closeThread()
+                    goHome()
+                    notice = Notice(resources.getString(R.string.status_drop_blocked))
+                }
+            },
+            onDismiss = { showBlockConfirmation = false },
+        )
+    }
+
+    val reportText = if (inThread) {
+        threadUiState.messages.joinToString("\n") { "${it.senderHandle}: ${it.text}" }
     } else {
-        Text(stringResource(R.string.qr_too_long))
+        receivedText.orEmpty()
+    }
+    val reportKey = (if (inThread) activeThreadLink else receiveLink).substringAfter('#', "").trim()
+    if (reportInfo != null && pendingReport == null) {
+        reportDraft?.let { draft ->
+            ReportDialog(
+                draft = draft,
+                onChange = { reportDraft = it },
+                canIncludeText = reportText.isNotBlank(),
+                canIncludeKey = !reportInfo.passphraseProtected && reportKey.isNotEmpty(),
+                passphraseProtected = reportInfo.passphraseProtected,
+                enabled = !busy,
+                onContinue = {
+                    pendingReport = buildPendingReport(
+                        host = reportInfo.host,
+                        targetId = if (inThread) threadUiState.rendezvousMailboxId else reportInfo.blobId,
+                        targetType = if (inThread) "mailbox" else "blob",
+                        reason = draft.reason,
+                        notes = draft.notes.trim(),
+                        decryptedText = reportText,
+                        availableLinkKey = reportKey,
+                        passphraseProtected = reportInfo.passphraseProtected,
+                        isThread = inThread,
+                        includeText = draft.includeText,
+                        includeKey = draft.includeKey,
+                    )
+                },
+                onDismiss = { reportDraft = null },
+            )
+        }
+    }
+
+    pendingReport?.let { pending ->
+        ReportConfirmationDialog(
+            report = pending,
+            onConfirm = {
+                pendingReport = null
+                reportDraft = null
+                runTask({
+                    RelayClient.fromRelayHost(pending.host).submitReport(
+                        blobId = pending.targetId,
+                        targetType = pending.targetType,
+                        reason = pending.reason,
+                        notes = pending.notes,
+                        content = pending.content,
+                        linkKey = pending.linkKey,
+                    )
+                }) { receipt ->
+                    notice = Notice(resources.getString(R.string.status_report_sent_details, receipt.id))
+                }
+            },
+            onReview = { pendingReport = null },
+        )
     }
 }
 
-fun shareEmberLink(context: android.content.Context, link: String) {
+@Composable
+private fun HomeMenu(onRelay: () -> Unit, onPrivacy: () -> Unit, onContact: () -> Unit, onVectors: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(painterResource(R.drawable.ic_more), stringResource(R.string.menu_more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val entry: @Composable (Int, () -> Unit) -> Unit = { label, action ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        open = false
+                        action()
+                    },
+                )
+            }
+            entry(R.string.menu_relay, onRelay)
+            entry(R.string.privacy_policy, onPrivacy)
+            entry(R.string.contact_grievance, onContact)
+            if (BuildConfig.DEBUG) entry(R.string.action_run_test_vectors, onVectors)
+        }
+    }
+}
+
+/** Reads the clipboard only when the user asks to paste, and ignores anything but an Ember link. */
+private fun emberLinkOnClipboard(context: Context): String? {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return null
+    val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text ?: return null
+    return IncomingShare.findLink(text.toString())
+}
+
+private fun copyAndWipe(source: java.io.InputStream, sink: java.io.OutputStream) {
+    val buffer = ByteArray(64 * 1024)
+    try {
+        while (true) {
+            val count = source.read(buffer)
+            if (count < 0) break
+            sink.write(buffer, 0, count)
+        }
+    } finally {
+        buffer.fill(0)
+    }
+}
+
+fun shareEmberLink(context: Context, link: String) {
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, link)
@@ -863,20 +748,19 @@ fun shareEmberLink(context: android.content.Context, link: String) {
     context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.chooser_share_link)))
 }
 
-private fun transferErrorMessage(resourceContext: android.content.Context, error: Throwable): String = when (error) {
-    is UnsupportedDropException -> resourceContext.getString(R.string.error_file_not_supported)
+private fun transferErrorMessage(resources: Resources, error: Throwable): String = when (error) {
     is RelayHttpException -> when (error.status) {
-        404, 410 -> resourceContext.getString(R.string.error_missing_drop)
-        409 -> resourceContext.getString(R.string.error_already_claimed)
-        429 -> resourceContext.getString(R.string.error_rate_limited)
-        else -> resourceContext.getString(R.string.error_http, error.status)
+        404, 410 -> resources.getString(R.string.error_missing_drop) + "\n" + resources.getString(R.string.drop_gone_warning)
+        409 -> resources.getString(R.string.error_already_claimed)
+        429 -> resources.getString(R.string.error_rate_limited)
+        else -> resources.getString(R.string.error_http, error.status)
     }
-    is RelayProtocolException -> resourceContext.getString(R.string.error_integrity)
-    is IllegalArgumentException -> resourceContext.getString(R.string.error_check_inputs)
-    else -> resourceContext.getString(R.string.error_generic)
+    is RelayProtocolException -> resources.getString(R.string.error_integrity)
+    is IllegalArgumentException -> resources.getString(R.string.error_check_inputs)
+    else -> resources.getString(R.string.error_generic)
 }
 
-private fun localizedProgress(resourceContext: android.content.Context, stage: String): String {
+private fun progressMessage(resources: Resources, stage: String): String {
     val indexed = Regex("(Uploading final|Uploading|Downloading|Encrypting and uploading|Downloading and verifying) part (\\d+) of (\\d+)…").matchEntire(stage)
     if (indexed != null) {
         val part = indexed.groupValues[2].toInt()
@@ -888,7 +772,7 @@ private fun localizedProgress(resourceContext: android.content.Context, stage: S
             "Encrypting and uploading" -> R.string.progress_encrypt_upload_part
             else -> R.string.progress_download_verify_part
         }
-        return resourceContext.getString(resource, part, total)
+        return resources.getString(resource, part, total)
     }
     val resource = when (stage) {
         "Requesting proof-of-work challenge…" -> R.string.progress_request_pow
@@ -909,26 +793,26 @@ private fun localizedProgress(resourceContext: android.content.Context, stage: S
         "Finishing verified download…" -> R.string.progress_finish_download
         else -> R.string.status_working
     }
-    return resourceContext.getString(resource)
+    return resources.getString(resource)
 }
 
 private fun metadataSummaryMessage(
-    resourceContext: android.content.Context,
+    resources: Resources,
     summary: MetadataStripSummary,
 ): String = when (summary.status) {
-    "stripped" -> resourceContext.getString(
+    "stripped" -> resources.getString(
         R.string.metadata_removed,
         summary.format,
         summary.fieldsRemoved.joinToString(),
     )
-    "clean" -> resourceContext.getString(R.string.metadata_clean, summary.format)
-    "skipped" -> resourceContext.getString(R.string.metadata_skipped)
-    else -> resourceContext.getString(R.string.metadata_not_stripped, summary.format)
+    "clean" -> resources.getString(R.string.metadata_clean, summary.format)
+    "skipped" -> resources.getString(R.string.metadata_skipped)
+    else -> resources.getString(R.string.metadata_not_stripped, summary.format)
 }
 
 private data class PickedFile(val name: String, val mime: String, val size: Long)
 
-private fun queryPickedFile(context: android.content.Context, uri: Uri): PickedFile {
+private fun queryPickedFile(context: Context, uri: Uri): PickedFile {
     var name: String? = null
     var size: Long? = null
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->

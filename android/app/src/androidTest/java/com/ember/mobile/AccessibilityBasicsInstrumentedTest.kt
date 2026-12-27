@@ -1,12 +1,12 @@
 package com.ember.mobile
 
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -30,18 +30,23 @@ class AccessibilityBasicsInstrumentedTest {
     fun primaryControlsExposeLabelsAndMinimumTouchTargets() {
         val context = compose.activity
 
-        assertMinimumTouchTarget(compose.onNodeWithText("Send"))
-        assertMinimumTouchTarget(
-            compose.onNodeWithContentDescription(context.getString(R.string.burn_after_view)),
-        )
+        for (action in listOf(R.string.home_message, R.string.home_photo, R.string.home_file, R.string.action_scan_qr, R.string.home_paste)) {
+            assertMinimumTouchTarget(compose.onNodeWithText(context.getString(action)))
+        }
+        compose.onNodeWithText(context.getString(R.string.home_message)).performScrollTo().performClick()
+        assertMinimumTouchTarget(compose.onNodeWithText(context.getString(R.string.burn_after_view)))
+        assertMinimumTouchTarget(compose.onNodeWithContentDescription(context.getString(R.string.matches_choose)))
     }
 
     @Test
     fun defaultThemeTextAndButtonColorsMeetTextContrast() {
-        val colors = lightColorScheme()
-
-        assertTrue("Primary button contrast is below 4.5:1", contrast(colors.primary, colors.onPrimary) >= 4.5)
-        assertTrue("Body text contrast is below 4.5:1", contrast(colors.surface, colors.onSurface) >= 4.5)
+        for (colors in listOf(EmberLightColors, EmberDarkColors)) {
+            assertTrue("Primary button contrast is below 4.5:1", contrast(colors.primary, colors.onPrimary) >= 4.5)
+            assertTrue("Body text contrast is below 4.5:1", contrast(colors.surface, colors.onSurface) >= 4.5)
+            assertTrue("Secondary text contrast is below 4.5:1", contrast(colors.surface, colors.onSurfaceVariant) >= 4.5)
+            assertTrue("Error text contrast is below 4.5:1", contrast(colors.surface, colors.error) >= 4.5)
+        }
+        assertTrue("Matchbox text contrast is below 4.5:1", contrast(Marigold, Indigo) >= 4.5)
     }
 
     private fun assertMinimumTouchTarget(node: SemanticsNodeInteraction) {

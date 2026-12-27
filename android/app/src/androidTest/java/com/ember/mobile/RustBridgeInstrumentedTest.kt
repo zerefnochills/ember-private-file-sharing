@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -52,8 +53,8 @@ class RustBridgeInstrumentedTest {
     @Test
     fun debugScreenRunsEverySharedVectorThroughRustBindings() {
         val expectedStatus = composeRule.activity.getString(R.string.status_vectors_passed, 13)
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_run_test_vectors))
-            .performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.menu_more)).performClick()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_run_test_vectors)).performClick()
         composeRule.waitUntil(300_000) {
             composeRule.onAllNodesWithText(expectedStatus).fetchSemanticsNodes().isNotEmpty()
         }
@@ -143,21 +144,20 @@ class RustBridgeInstrumentedTest {
 
     @Test
     fun sendReceiveNavigationShowsLinkAndQrControls() {
+        fun text(id: Int) = composeRule.activity.getString(id)
+        fun isShown(id: Int) = composeRule.onAllNodesWithText(text(id)).fetchSemanticsNodes().isNotEmpty()
         assertSecureWindow()
-        composeRule.onNodeWithText("Receive").performClick()
+        composeRule.onNodeWithText(text(R.string.home_paste)).performScrollTo().performClick()
         assertSecureWindow()
-        assertTrue(composeRule.onAllNodesWithText("Scan QR code").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Check link").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Paste or share an Ember link").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(isShown(R.string.action_scan_qr))
+        assertTrue(isShown(R.string.action_check_link))
+        assertTrue(isShown(R.string.field_receive_link))
 
-        composeRule.onNodeWithText("Send").performClick()
+        composeRule.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        composeRule.onNodeWithText(text(R.string.home_message)).performScrollTo().performClick()
         assertSecureWindow()
-        assertTrue(composeRule.onAllNodesWithText("Encrypt and send").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Relay host").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Choose a file to encrypt and send").fetchSemanticsNodes().isNotEmpty())
-        composeRule.onNodeWithText("Receive").performClick()
-        assertSecureWindow()
-        assertTrue(composeRule.onAllNodesWithText("Check link for file").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(isShown(R.string.action_encrypt_send))
+        assertTrue(isShown(R.string.burn_after_view))
     }
 
     @Test

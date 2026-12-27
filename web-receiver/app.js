@@ -82,7 +82,7 @@ function showError(title, message) {
     switchView('error');
 }
 
-function showGone(title = 'This drop is gone', message = 'It was already opened, or its time ran out. Ask the sender for a new link.') {
+function showGone(title = 'This drop is gone', message = 'It was already opened, or its time ran out. If you did not open it yourself, tell the sender: someone else may have used the link.') {
     showError(title, message);
     setBox(title, { spent: true });
     showMatches(0);

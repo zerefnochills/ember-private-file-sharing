@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,10 +18,14 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -49,80 +51,96 @@ fun ThreadScreen(
         }
     }
     val byteCount = draft.toByteArray(Charsets.UTF_8).size
-    val expiry = state.expiryEpochSeconds?.let { expiry ->
-        val remaining = (expiry.toLong() - nowSeconds).coerceAtLeast(0)
-        val hours = remaining / 3_600
-        val minutes = remaining % 3_600 / 60
-        stringResource(R.string.thread_expiry_timer, hours, minutes)
-    } ?: stringResource(R.string.thread_expiry_unavailable)
+    val limit = ThreadCoordinator.MAX_THREAD_TEXT_BYTES
+    val scroll = rememberScrollState()
+    LaunchedEffect(state.messages.size) { scroll.animateScrollTo(scroll.maxValue) }
 
-    Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ScreenFrame(
+        stringResource(R.string.thread_title),
+        scrolls = false,
+        actions = {
+            TextButton(onClose, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.thread_close)) }
+        },
+        notice = state.failure?.let { Notice(failureText(it), isError = true) }
+            ?: state.progress?.let { Notice(progressText(it), busy = true) },
+        bottom = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EmberTextField(
+                    draft, { draft = it }, stringResource(R.string.thread_message_field),
+                    Modifier.weight(1f), enabled = state.sessionReady, minLines = 1, maxLines = 5,
+                    isError = byteCount > limit,
+                    supporting = if (byteCount > limit * 3 / 4) {
+                        stringResource(R.string.thread_message_counter, byteCount, limit)
+                    } else {
+                        null
+                    },
+                )
+                FilledIconButton(
+                    onClick = {
+                        onSend(draft)
+                        draft = ""
+                    },
+                    modifier = Modifier.size(54.dp),
+                    enabled = state.sessionReady && draft.isNotBlank() && byteCount <= limit,
+                    shape = MaterialTheme.shapes.medium,
+                ) { Icon(painterResource(R.drawable.ic_send), stringResource(R.string.thread_send)) }
+            }
+        },
     ) {
-        Text(stringResource(R.string.thread_title), style = MaterialTheme.typography.headlineSmall)
-        if (state.localHandle.isNotBlank()) {
-            Text(stringResource(R.string.thread_local_handle, state.localHandle))
+        Column(
+            Modifier.fillMaxWidth().background(Marigold, MaterialTheme.shapes.medium)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(
+                stringResource(
+                    R.string.thread_peer_handle,
+                    state.peerHandle.ifBlank { stringResource(R.string.thread_waiting_handle) },
+                ),
+                color = Indigo,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (state.localHandle.isNotBlank()) {
+                Text(stringResource(R.string.thread_local_handle, state.localHandle), color = Indigo)
+            }
+            Text(
+                state.expiryEpochSeconds?.let { timeLeft(it.toLong(), nowSeconds) }
+                    ?: stringResource(R.string.thread_expiry_unavailable),
+                color = Indigo,
+                style = MaterialTheme.typography.titleSmall,
+            )
         }
+        ReportAndBlock(enabled = true, onReport, onBlock)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.messages.isEmpty()) {
+                Text(stringResource(R.string.thread_empty))
+                Text(stringResource(R.string.thread_memory_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.thread_relay_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            state.messages.forEach { MessageBubble(it) }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(message: ThreadUiMessage) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(start = if (message.mine) 48.dp else 0.dp, end = if (message.mine) 0.dp else 48.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start,
+    ) {
+        Text(message.senderHandle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         Text(
-            stringResource(
-                R.string.thread_peer_handle,
-                state.peerHandle.ifBlank { stringResource(R.string.thread_waiting_handle) },
-            ),
+            message.text,
+            Modifier.background(if (message.mine) colors.primary else colors.surfaceContainer, MaterialTheme.shapes.medium)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            color = if (message.mine) colors.onPrimary else colors.onSurface,
+            style = MaterialTheme.typography.bodyLarge,
         )
-        Text(expiry, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        Text(stringResource(R.string.thread_memory_note), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(R.string.thread_relay_note), style = MaterialTheme.typography.bodySmall)
-
-        state.progress?.let { progress ->
-            Text(progressText(progress), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        state.failure?.let { failure ->
-            Text(failureText(failure), color = MaterialTheme.colorScheme.error)
-        }
-        if (state.messages.isEmpty()) {
-            Text(stringResource(R.string.thread_empty))
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.messages.forEach { message ->
-                    Column(modifier = Modifier.fillMaxWidth().padding(start = if (message.mine) 32.dp else 0.dp)) {
-                        Text(message.senderHandle, style = MaterialTheme.typography.labelMedium)
-                        Text(message.text, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.thread_message_field)) },
-            minLines = 2,
-            maxLines = 6,
-            enabled = state.sessionReady,
-        )
-        Text(stringResource(R.string.thread_message_counter, byteCount, ThreadCoordinator.MAX_THREAD_TEXT_BYTES))
-        Button(
-            modifier = Modifier.heightIn(min = 48.dp),
-            enabled = state.sessionReady && draft.isNotBlank() && byteCount <= ThreadCoordinator.MAX_THREAD_TEXT_BYTES,
-            onClick = {
-                onSend(draft)
-                draft = ""
-            },
-        ) { Text(stringResource(R.string.thread_send)) }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onClose) {
-                Text(stringResource(R.string.thread_close))
-            }
-            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onReport) {
-                Text(stringResource(R.string.action_report_drop))
-            }
-            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onBlock) {
-                Text(stringResource(R.string.thread_block))
-            }
-        }
     }
 }
 

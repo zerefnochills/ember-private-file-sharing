@@ -2,13 +2,21 @@ package com.ember.mobile
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 internal data class PendingReport(
@@ -79,5 +87,84 @@ internal fun ReportConfirmationDialog(
                 Text(stringResource(R.string.report_cancel))
             }
         },
+    )
+}
+
+/** What the person filling in a report chose; nothing optional is on by default. */
+internal data class ReportDraft(
+    val reason: String,
+    val notes: String = "",
+    val includeText: Boolean = false,
+    val includeKey: Boolean = false,
+)
+
+@Composable
+internal fun ReportDialog(
+    draft: ReportDraft,
+    onChange: (ReportDraft) -> Unit,
+    canIncludeText: Boolean,
+    canIncludeKey: Boolean,
+    passphraseProtected: Boolean,
+    enabled: Boolean,
+    onContinue: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.report_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.report_fields_notice))
+                EmberTextField(draft.reason, { onChange(draft.copy(reason = it.take(80))) }, stringResource(R.string.report_reason))
+                EmberTextField(
+                    draft.notes, { onChange(draft.copy(notes = it.take(2_000))) },
+                    stringResource(R.string.report_note), minLines = 2, maxLines = 4,
+                )
+                if (canIncludeText) {
+                    CheckRow(
+                        stringResource(R.string.report_include_text, RelayClient.MAX_REPORT_TEXT_CHARS), draft.includeText,
+                    ) { onChange(draft.copy(includeText = it)) }
+                }
+                if (canIncludeKey) {
+                    CheckRow(stringResource(R.string.report_include_key_accessibility), draft.includeKey) {
+                        onChange(draft.copy(includeKey = it))
+                    }
+                } else if (passphraseProtected) {
+                    Text(stringResource(R.string.report_protected_link))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onContinue, Modifier.heightIn(min = 48.dp), enabled && draft.reason.isNotBlank()) {
+                Text(stringResource(R.string.action_send_report))
+            }
+        },
+        dismissButton = {
+            TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Text(text)
+    }
+}
+
+/** A short question with one action and a way out. */
+@Composable
+internal fun ConfirmDialog(title: String, message: String, confirm: String, dismiss: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { TextButton(onConfirm, Modifier.heightIn(min = 48.dp)) { Text(confirm) } },
+        dismissButton = { TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text(dismiss) } },
     )
 }

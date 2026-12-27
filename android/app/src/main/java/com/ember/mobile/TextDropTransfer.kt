@@ -32,6 +32,7 @@ object TextDropTransfer {
         passphrase: String?,
         burn: Boolean,
         ttlSeconds: Long = 3_600,
+        onCreated: (CreatedBlob) -> Unit = {},
         onProgress: (String) -> Unit = {},
     ): String = sendWithRelay(
         relayHost,
@@ -41,6 +42,7 @@ object TextDropTransfer {
         ttlSeconds,
         RelayClient.fromRelayHost(relayHost.trim()),
         onProgress,
+        onCreated,
     )
 
     internal fun sendWithRelay(
@@ -51,6 +53,7 @@ object TextDropTransfer {
         ttlSeconds: Long,
         relay: RelayClient,
         onProgress: (String) -> Unit = {},
+        onCreated: (CreatedBlob) -> Unit = {},
     ): String {
         require(ttlSeconds in 1..MAX_TTL_SECONDS)
         val plaintextBytes = text.toByteArray(Charsets.UTF_8)
@@ -102,7 +105,7 @@ object TextDropTransfer {
                         crypto.buildLink(relayHost.trim(), created.id)
                     } else {
                         crypto.buildProtectedLink(relayHost.trim(), created.id, passphrase)
-                    }
+                    }.also { onCreated(created) }
                 } catch (error: Exception) {
                     runCatching { relay.deleteBlob(created.id, created.deleteToken) }
                     throw error
@@ -114,6 +117,9 @@ object TextDropTransfer {
             crypto.close()
         }
     }
+
+    fun couldHoldText(metadata: BlobMetadata): Boolean =
+        metadata.parts == 2 && metadata.size <= MAX_TEXT_CIPHERTEXT_SIZE.toULong()
 
     fun prepareReceive(link: String, passphrase: String?): PreparedTextReceive =
         prepareReceive(link, passphrase) { RelayClient.fromRelayHost(it) }
@@ -129,7 +135,7 @@ object TextDropTransfer {
             val relay = relayFactory(info.host)
             val metadata = relay.getBlob(info.blobId)
             require(metadata.state == "available") { "This drop is not ready to receive" }
-            require(metadata.parts == 2 && metadata.size <= MAX_TEXT_CIPHERTEXT_SIZE.toULong()) {
+            require(couldHoldText(metadata)) {
                 "This drop is too large for the text receiver; file streaming is not available yet"
             }
             return PreparedTextReceive(crypto, relay, info.blobId, metadata)

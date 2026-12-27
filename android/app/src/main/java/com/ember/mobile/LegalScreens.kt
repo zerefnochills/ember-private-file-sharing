@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -25,7 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun TermsAcceptanceScreen(
@@ -34,36 +41,32 @@ fun TermsAcceptanceScreen(
     onPrivacy: () -> Unit,
 ) {
     var checked by remember { mutableStateOf(false) }
-    val terms = rememberTermsDocument()
-    val acceptDescription = stringResource(R.string.legal_checkbox_accessibility)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val terms = remember(context) { loadBundledDocument(context, "terms-of-use.md") }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ScreenFrame(
+        stringResource(R.string.terms_title),
+        bottom = {
+            Row(
+                Modifier.fillMaxWidth()
+                    .toggleable(checked, role = Role.Checkbox, onValueChange = { checked = it })
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Checkbox(checked = checked, onCheckedChange = null)
+                Text(stringResource(R.string.terms_accept_checkbox))
+            }
+            PrimaryButton(stringResource(R.string.terms_accept_button), onAccept, enabled = checked)
+        },
     ) {
-        Text(stringResource(R.string.terms_title), style = MaterialTheme.typography.headlineSmall)
         Text(terms, style = MaterialTheme.typography.bodyMedium)
-        TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onContact) {
-            Text(stringResource(R.string.contact_grievance))
-        }
         TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onPrivacy) {
             Text(stringResource(R.string.privacy_policy))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = { checked = it },
-                modifier = Modifier.semantics {
-                    contentDescription = acceptDescription
-                },
-            )
-            Text(stringResource(R.string.terms_accept_checkbox))
+        TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onContact) {
+            Text(stringResource(R.string.contact_grievance))
         }
-        Button(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            enabled = checked,
-            onClick = onAccept,
-        ) { Text(stringResource(R.string.terms_accept_button)) }
     }
 }
 
@@ -89,32 +92,30 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
     )
 }
 
-fun loadBundledDocument(context: Context, name: String): String =
+fun loadBundledDocument(context: Context, name: String): AnnotatedString =
     context.assets.open(name).bufferedReader(Charsets.UTF_8).use { markdownToReadableText(it.readText()) }
 
-@Composable
-private fun rememberTermsDocument(): String {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    return remember(context) { loadBundledDocument(context, "terms-of-use.md") }
-}
-
-private fun markdownToReadableText(markdown: String): String = markdown.lineSequence()
-    .map { line ->
-        val trimmed = line.trim()
+/** Shows the bundled legal documents: headings, bullets and paragraphs, no other Markdown. */
+internal fun markdownToReadableText(markdown: String): AnnotatedString = buildAnnotatedString {
+    val heading = SpanStyle(fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+    var blankBefore = true
+    for (line in markdown.lineSequence().map { it.trim().removePrefix(">").trim() }) {
+        // The document title is already the title of the screen.
+        if (line.isEmpty() || line == "---" || line.startsWith("# ")) {
+            if (!blankBefore) append("\n\n")
+            blankBefore = true
+            continue
+        }
+        if (!blankBefore) append("\n")
+        blankBefore = false
+        val plain = line
+            .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
+            .replace(Regex("(?<!^)\\*(.*?)\\*|^\\*(?! )(.*?)\\*"), "$1$2")
+            .replace(Regex("`([^`]+)`"), "$1")
         when {
-            trimmed == "---" -> ""
-            trimmed.startsWith("# ") -> trimmed.removePrefix("# ")
-            trimmed.startsWith("## ") -> "\n${trimmed.removePrefix("## ").uppercase()}\n"
-            trimmed.startsWith("- ") -> "• ${trimmed.removePrefix("- ")}"
-            trimmed.startsWith("* ") -> "• ${trimmed.removePrefix("* ")}"
-            trimmed.matches(Regex("\\d+\\. .*")) -> "• ${trimmed.substringAfter(". ")}"
-            trimmed.startsWith("> ") -> trimmed.removePrefix("> ")
-            else -> trimmed
+            plain.startsWith("#") -> withStyle(heading) { append(plain.trimStart('#').trim()) }
+            plain.startsWith("- ") || plain.startsWith("* ") -> append("• ${plain.drop(2)}")
+            else -> append(plain)
         }
     }
-    .joinToString("\n")
-    .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
-    .replace(Regex("\\*(.*?)\\*"), "$1")
-    .replace(Regex("`([^`]+)`"), "$1")
-    .replace(Regex("\n{3,}"), "\n\n")
-    .trim()
+}

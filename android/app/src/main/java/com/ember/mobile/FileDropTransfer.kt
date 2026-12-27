@@ -131,6 +131,7 @@ object FileDropTransfer {
         burn: Boolean,
         ttlSeconds: Long = 3_600,
         relay: RelayClient = RelayClient.fromRelayHost(relayHost.trim()),
+        onCreated: (CreatedBlob) -> Unit = {},
         onProgress: (String) -> Unit = {},
     ): String {
         require(size > 0) { "Choose a non-empty file" }
@@ -206,7 +207,7 @@ object FileDropTransfer {
                 crypto.buildLink(relayHost.trim(), newBlob.id)
             } else {
                 crypto.buildProtectedLink(relayHost.trim(), newBlob.id, passphrase)
-            }
+            }.also { onCreated(newBlob) }
         } catch (error: Exception) {
             created?.let { runCatching { relay.deleteBlob(it.id, it.deleteToken) } }
             throw error

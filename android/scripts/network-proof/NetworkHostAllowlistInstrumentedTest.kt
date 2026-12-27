@@ -2,10 +2,8 @@ package com.ember.mobile
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,10 +23,8 @@ class NetworkHostAllowlistInstrumentedTest {
         compose.activity.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
             .edit().remove("terms_accepted_v1").commit()
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithContentDescription(compose.activity.getString(R.string.legal_checkbox_accessibility))
-            .performScrollTo().performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.terms_accept_button))
-            .performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.terms_accept_checkbox)).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.terms_accept_button)).performClick()
         compose.waitUntil(10_000) {
             compose.activity.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
                 .getBoolean("terms_accepted_v1", false)

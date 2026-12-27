@@ -23,6 +23,7 @@ Because encryption and decryption occur entirely client-side:
 * **Plaintext Content:** We cannot read, view, or parse the contents of any file or text drop.
 * **File Names & Types:** File metadata is encrypted inside the ciphertext payload before reaching our servers.
 * **Decryption Keys:** Cryptographic keys and URL fragments (everything following `#` in a link) remain solely on the sender and recipient devices.
+* **Sent Drops List:** The Android app keeps a list of drops you sent, on your device only, so you can check them or take them back. It holds the relay address, drop ID, deletion token, expiry time and whether it was a file. It never holds the key, the content or a file name, and entries are removed after the drop expires.
 * **Persistent Identifiers:** We do not collect device identifiers (IMEI, Android ID, MAC address, advertising ID) or link usage across sessions.
 
 ### 2.2 Ephemeral Data Processed During Relaying

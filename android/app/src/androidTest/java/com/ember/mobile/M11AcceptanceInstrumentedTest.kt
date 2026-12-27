@@ -5,7 +5,6 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,15 +48,13 @@ class M11AcceptanceInstrumentedTest {
 
         compose.onNodeWithText(compose.activity.getString(R.string.terms_title)).assertIsDisplayed()
         assertTrue(
-            compose.onAllNodes(hasText(compose.activity.getString(R.string.action_encrypt_send)))
+            compose.onAllNodes(hasText(compose.activity.getString(R.string.home_message)))
                 .fetchSemanticsNodes().isEmpty(),
         )
-        val acceptance = compose.onNodeWithContentDescription(
-            compose.activity.getString(R.string.legal_checkbox_accessibility),
-        )
-        acceptance.performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.terms_accept_checkbox))
+            .assertIsDisplayed().performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.terms_accept_button))
-            .performScrollTo().assertIsDisplayed().performClick()
+            .assertIsDisplayed().performClick()
         compose.waitUntil(10_000) {
             compose.activity.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
                 .getBoolean("terms_accepted_v1", false) &&
@@ -68,7 +65,7 @@ class M11AcceptanceInstrumentedTest {
             compose.activity.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
                 .getBoolean("terms_accepted_v1", false),
         )
-        compose.onNodeWithText(compose.activity.getString(R.string.action_encrypt_send))
+        compose.onNodeWithText(compose.activity.getString(R.string.home_message))
             .performScrollTo().assertIsDisplayed()
     }
 
@@ -88,7 +85,7 @@ class M11AcceptanceInstrumentedTest {
             densityDpi = 320
         }
         val testContext = activity.createConfigurationContext(testConfiguration)
-        val termsText = loadBundledDocument(testContext, "terms-of-use.md")
+        val termsText = loadBundledDocument(testContext, "terms-of-use.md").text
 
         for (fontScale in listOf(1.3f, 2.0f)) {
             val scaledConfiguration = Configuration(testConfiguration).apply { this.fontScale = fontScale }
@@ -101,7 +98,7 @@ class M11AcceptanceInstrumentedTest {
                             LocalConfiguration provides scaledConfiguration,
                             LocalDensity provides Density(density = 2f, fontScale = fontScale),
                         ) {
-                            MaterialTheme {
+                            EmberTheme {
                                 Box(Modifier.width(360.dp).height(640.dp)) {
                                     TermsAcceptanceScreen(onAccept = {}, onContact = {}, onPrivacy = {})
                                 }
@@ -159,7 +156,7 @@ class M11AcceptanceInstrumentedTest {
         compose.activityRule.scenario.onActivity { activity ->
             activity.setContentView(ComposeView(activity).apply {
                 setContent {
-                    MaterialTheme {
+                    EmberTheme {
                         ReportConfirmationDialog(
                             report = draft.copy(content = "amber-fox-4821: selected message"),
                             onConfirm = { sent.set(true) },
@@ -183,7 +180,7 @@ class M11AcceptanceInstrumentedTest {
         compose.activityRule.scenario.onActivity { activity ->
             activity.setContentView(ComposeView(activity).apply {
                 setContent {
-                    MaterialTheme {
+                    EmberTheme {
                         ThreadScreen(
                             state = ThreadUiState(expiryEpochSeconds = expiredAt),
                             onSend = {},

@@ -1,15 +1,17 @@
 package com.ember.mobile
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.IntentCompat
 
 class MainActivity : AppCompatActivity() {
-    private val incomingLink = mutableStateOf<String?>(null)
+    private val incoming = mutableStateOf<IncomingShare?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -17,10 +19,12 @@ class MainActivity : AppCompatActivity() {
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE,
         )
-        incomingLink.value = takeIncomingText(intent)
+        enableEdgeToEdge()
+        // A rotated activity gets its old intent back; that share was already handled.
+        incoming.value = if (savedInstanceState == null) takeIncoming(intent) else null
         setContent {
-            MaterialTheme {
-                EmberHome(initialLink = incomingLink.value) { link -> shareEmberLink(this, link) }
+            EmberTheme {
+                EmberHome(incoming.value, onIncomingHandled = { incoming.value = null }) { link -> shareEmberLink(this, link) }
             }
         }
     }
@@ -32,22 +36,28 @@ class MainActivity : AppCompatActivity() {
 
     internal fun acceptIncomingIntent(intent: Intent) {
         setIntent(intent)
-        incomingLink.value = takeIncomingText(intent).orEmpty()
+        incoming.value = takeIncoming(intent)
     }
 
-    private fun takeIncomingText(source: Intent?): String? {
+    private fun takeIncoming(source: Intent?): IncomingShare? {
         if (source?.action != Intent.ACTION_VIEW && source?.action != Intent.ACTION_SEND) return null
-        val received = readSharedText(source)
+        val received = readShare(source)
         source.data = null
         source.removeExtra(Intent.EXTRA_TEXT)
+        source.removeExtra(Intent.EXTRA_STREAM)
         source.clipData = null
         setIntent(Intent())
         return received
     }
 
-    private fun readSharedText(intent: Intent?): String? = when (intent?.action) {
-        Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-        Intent.ACTION_VIEW -> intent.dataString
-        else -> null
+    private fun readShare(source: Intent): IncomingShare? {
+        if (source.action == Intent.ACTION_VIEW) return source.dataString?.let(IncomingShare::Link)
+        val file = IntentCompat.getParcelableExtra(source, Intent.EXTRA_STREAM, Uri::class.java)
+        // Only files that another app grants access to, never a path into Ember's own storage.
+        if (file != null) {
+            return file.takeIf { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
+                ?.let(IncomingShare::SharedFile)
+        }
+        return source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(IncomingShare::fromText)
     }
 }

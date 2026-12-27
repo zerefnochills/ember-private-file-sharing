@@ -8,8 +8,6 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.camera.core.ImageProxy
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -18,7 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,7 +31,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
-fun QrScanner(onLink: (String) -> Unit, onError: () -> Unit) {
+fun QrScanner(onLink: (String) -> Unit, onError: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val resourceContext = remember(context, configuration) {
@@ -88,9 +85,7 @@ fun QrScanner(onLink: (String) -> Unit, onError: () -> Unit) {
 
     AndroidView(
         factory = { previewView },
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(320.dp)
+        modifier = modifier
             .semantics { contentDescription = resourceContext.getString(R.string.qr_camera_preview) },
     )
 }

@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.concurrent.TimeUnit
@@ -73,10 +74,14 @@ android {
     sourceSets["main"].assets.directories.add(rootProject.projectDir.parentFile.resolve("docs/legal").absolutePath)
 
     testOptions {
+        // Robolectric draws the Compose screens in the JVM unit tests.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             it.systemProperty(
                 "jna.library.path",
-                "${rootProject.projectDir}/../target/debug;${rootProject.projectDir}/app/src/main/jniLibs/x86_64"
+                listOf("../target/debug", "app/src/main/jniLibs/x86_64")
+                    .joinToString(File.pathSeparator) { path -> rootProject.file(path).path }
             )
         }
     }
@@ -207,6 +212,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("net.java.dev.jna:jna:5.17.0")
     testImplementation("org.json:json:20240303")
+    testImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test.ext:junit:1.3.0")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
