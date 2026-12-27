@@ -1,5 +1,7 @@
 # ADR 0005: Pre-Encryption Metadata Stripping Architecture
 
+> **Revised 2026-12-27.** Byte-level removal missed video stored after a JPEG, and author fields inside compressed PDF objects, while reporting success. Images now use an allow-list of needed segments. PDFs are parsed with `lopdf` (MIT) and written out again, then read back to check. Signed, encrypted and unreadable PDFs are left unchanged and reported as not cleaned. This adds a dependency, which the original decision avoided.
+
 - Status: accepted
 - Date: 2026-11-15
 - Deciders: Antigravity

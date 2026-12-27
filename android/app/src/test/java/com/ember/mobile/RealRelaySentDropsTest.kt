@@ -1,8 +1,6 @@
 package com.ember.mobile
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,31 +29,44 @@ class RealRelaySentDropsTest {
         return link to SentDrop("relay.example.org", blob.id, blob.deleteToken, blob.expiresAt.toLong(), once, false)
     }
 
+    private fun check(drop: SentDrop) = SentDrops.check(drop, client()).state
+
     @Test
-    fun aDropCanBeCheckedAndTakenBack() {
+    fun takingADropBackIsReportedAsRevoked() {
         assumeTrue(host != null)
         val (_, drop) = send(once = false)
         assertEquals(5, hoursLeft(drop.expiresAt - 1, System.currentTimeMillis() / 1_000))
-        assertEquals(SentDropState.Waiting, SentDrops.check(drop, client()))
-        assertTrue(SentDrops.takeBack(drop, client()))
-        assertEquals(SentDropState.Gone, SentDrops.check(drop, client()))
-        assertFalse(SentDrops.takeBack(drop, client()))
+        assertEquals(DropState.Waiting, check(drop))
+        assertEquals(DropState.Revoked, SentDrops.takeBack(drop, 1, client()).state)
+        assertEquals(DropState.Revoked, check(drop))
+        // A second attempt reports what happened instead of claiming a new deletion.
+        assertEquals(DropState.Revoked, SentDrops.takeBack(drop, 1, client()).state)
     }
 
     @Test
-    fun theSenderSeesThatADropWasOpened() {
+    fun openedIsReportedOnlyAfterTheRecipientFinishes() {
         assumeTrue(host != null)
         val (link, drop) = send(once = true)
-        // Checking must never use the drop up.
-        assertEquals(SentDropState.Waiting, SentDrops.check(drop, client()))
+        assertEquals(DropState.Waiting, check(drop))
         val cache = Files.createTempDirectory("ember-test").toFile()
         try {
-            FileDropTransfer.prepareReceive(link, null) { client() }.use {
-                assertEquals(ReceivedDrop.Text("hello"), DropReceiver.open(it, cache))
+            FileDropTransfer.prepareReceive(link, null) { client() }.use { prepared ->
+                prepared.activeClaim = prepared.relay.claimBlob(prepared.blobId)
+                assertEquals("starting is not the same as opening", DropState.Opening, check(drop))
+                assertEquals(ReceivedDrop.Text("hello"), DropReceiver.open(prepared, cache))
             }
         } finally {
             cache.deleteRecursively()
         }
-        assertEquals(SentDropState.Gone, SentDrops.check(drop, client()))
+        assertEquals(DropState.Opened, check(drop))
+        assertEquals("too late, and it says why", DropState.Opened, SentDrops.takeBack(drop, 1, client()).state)
+    }
+
+    @Test
+    fun aStrangerWithTheIdLearnsNothing() {
+        assumeTrue(host != null)
+        val (_, drop) = send(once = false)
+        val guess = drop.copy(deleteToken = "A".repeat(43))
+        assertEquals(DropState.NotChecked, check(guess))
     }
 }

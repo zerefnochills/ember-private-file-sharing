@@ -82,11 +82,11 @@ class ScreensTest {
         draw("terms") { TermsAcceptanceScreen({}, {}, {}) }
         draw("home") {
             HomeScreen(
-                null, listOf(drop, drop.copy(blobId = "B", isFile = true, expiresAt = now + 40_000), drop.copy(blobId = "C")),
-                mapOf("C" to SentDropState.Gone), now, true, {}, {}, {}, {}, {}, {}, {},
+                null, listOf(drop, drop.copy(blobId = "B", isFile = true, expiresAt = now + 40_000), drop.copy(blobId = "C", receipt = DropReceipt(DropState.Opened, now))),
+                now, true, {}, {}, {}, {}, {}, {}, {},
             )
         }
-        draw("home-empty") { HomeScreen(null, emptyList(), emptyMap(), now, true, {}, {}, {}, {}, {}, {}, {}) }
+        draw("home-empty") { HomeScreen(null, emptyList(), now, true, {}, {}, {}, {}, {}, {}, {}) }
         draw("message") {
             MessageScreen(text, {}, SendOptions(hours = 5, opensOnce = true, locked = true, passphrase = "abc"), {}, null, false, {}, {})
         }
@@ -99,8 +99,8 @@ class ScreensTest {
         draw("sent") { SentScreen(link, true, 5, "4 h 59 min left", null, false, {}, {}, {}, {}) }
         draw("sent-list") {
             SentListScreen(
-                listOf(drop, drop.copy(blobId = "B", isFile = true)),
-                mapOf(drop.blobId to SentDropState.Waiting, "B" to SentDropState.Gone), now, null, false, {}, {}, {}, {},
+                listOf(drop, drop.copy(blobId = "B", isFile = true, receipt = DropReceipt(DropState.OpeningLapsed, now))),
+                now, null, false, {}, {}, {}, {},
             )
         }
         draw("link") { LinkScreen(link, {}, false, true, "", {}, false, {}, null, false, {}, {}, {}) }
@@ -198,10 +198,10 @@ class ScreensTest {
     @Test
     fun sentDropsAreForgottenWhenTheyExpireAndNeverHoldTheKey() {
         val store = SentDrops(app)
-        store.add(SentDrop("relay.example.org", "old", "t1", now - 1, false, false), now - 100)
+        store.add(SentDrop("relay.example.org", "old", "t1", now - 3_601, false, false), now - 5_000)
         store.add(SentDrop("relay.example.org", "new", "t2", now + 100, true, true), now)
         assertEquals(listOf("new"), SentDrops(app).read(now).map { it.blobId })
-        assertTrue(SentDrops(app).read(now + 101).isEmpty())
+        assertTrue(SentDrops(app).read(now + 3_701).isEmpty())
         assertTrue(app.getSharedPreferences("ember_sent_drops", Context.MODE_PRIVATE).all.isEmpty())
     }
 

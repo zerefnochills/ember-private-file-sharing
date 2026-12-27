@@ -148,6 +148,23 @@ class RelayClient internal constructor(
         request("DELETE", blobPath(blobId), mapOf("Authorization" to bearer(deleteToken)))
     }
 
+    /** Asks what happened to a drop this device sent. Only the delete token unlocks the answer. */
+    fun getReceipt(blobId: String, deleteToken: String): DropReceipt {
+        val json = jsonRequest("GET", "${blobPath(blobId)}/receipt", mapOf("Authorization" to bearer(deleteToken)))
+        val state = when (json.requiredString("state")) {
+            "available" -> DropState.Waiting
+            "claimed" -> DropState.Opening
+            "recipient_finished" -> DropState.Opened
+            "claim_lapsed" -> DropState.OpeningLapsed
+            "expired" -> DropState.Expired
+            "revoked" -> DropState.Revoked
+            "removed" -> DropState.Removed
+            // Never guess at a state this version does not know.
+            else -> DropState.NotChecked
+        }
+        return DropReceipt(state, json.optLong("ended_at").takeIf { it > 0 })
+    }
+
     /** Creates one of a thread's three capability mailboxes. Call from an IO worker. */
     fun createThreadMailbox(
         mailbox: EmberThreadMailbox,

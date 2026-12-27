@@ -55,6 +55,7 @@ pub fn sanitize_route_template(path: &str) -> &'static str {
         ["v1", "pow", "challenge"] => "/v1/pow/challenge",
         ["v1", "blobs"] => "/v1/blobs",
         ["v1", "blobs", _] => "/v1/blobs/{id}",
+        ["v1", "blobs", _, "receipt"] => "/v1/blobs/{id}/receipt",
         ["v1", "blobs", _, "complete"] => "/v1/blobs/{id}/complete",
         ["v1", "blobs", _, "claim"] => "/v1/blobs/{id}/claim",
         ["v1", "blobs", _, "finish"] => "/v1/blobs/{id}/finish",

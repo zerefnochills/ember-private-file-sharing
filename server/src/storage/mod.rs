@@ -5,7 +5,7 @@ pub mod mem;
 
 use crate::error::ServerError;
 use crate::model::{
-    BlobRecord, MailboxMessageRecord, MailboxRecord, ReportRecord, TakedownRecord,
+    BlobRecord, MailboxMessageRecord, MailboxRecord, ReportRecord, TakedownRecord, Tombstone,
     TransparencyStats,
 };
 use async_trait::async_trait;
@@ -41,7 +41,10 @@ pub trait Storage: Send + Sync + 'static {
     async fn list_blobs(&self) -> Result<Vec<BlobRecord>, ServerError>;
 
     /// Records an expired or burned blob ID as a tombstone so subsequent requests return 410 Gone.
-    async fn record_tombstone(&self, id: &str, expires_at: u64) -> Result<(), ServerError>;
+    async fn record_tombstone(&self, id: &str, tombstone: &Tombstone) -> Result<(), ServerError>;
+
+    /// Returns what is known about a deleted blob.
+    async fn get_tombstone(&self, id: &str) -> Result<Option<Tombstone>, ServerError>;
 
     /// Checks if a blob ID is a tombstone (burned or expired).
     async fn is_tombstone(&self, id: &str) -> Result<bool, ServerError>;

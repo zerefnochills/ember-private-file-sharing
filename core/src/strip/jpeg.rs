@@ -1,14 +1,21 @@
 //! JPEG metadata stripper.
 //!
-//! Strips APP1 (EXIF, GPS, XMP, camera make/model, timestamps), APP2, APP13 (Photoshop/IPTC),
-//! and COM (Comments) marker segments.
+//! Works from an allow-list: only the segments a decoder needs are copied. That drops EXIF,
+//! XMP, IPTC, comments, embedded thumbnails and unknown application data, and also anything
+//! stored after the end of the image, which is where motion photos keep their video.
 //! If EXIF contains an orientation tag (0x0112), a minimal clean EXIF APP1 segment
 //! containing ONLY the orientation tag is preserved so the image renders with correct orientation.
-//! All image data (DQT, SOF, DHT, SOS scan data up to EOI) remains 100% bit-for-bit intact.
+//! Compressed image data is copied bit for bit.
 
 use crate::error::EmberError;
 
-/// Strips EXIF, XMP, IPTC, and comment metadata from a JPEG file.
+fn note(removed: &mut Vec<String>, field: &str) {
+    if !removed.iter().any(|f| f == field) {
+        removed.push(field.to_string());
+    }
+}
+
+/// Removes everything from a JPEG that is not needed to show the image.
 /// Preserves orientation if present in EXIF.
 pub fn strip_jpeg(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberError> {
     if data.len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
@@ -17,34 +24,40 @@ pub fn strip_jpeg(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberErro
         ));
     }
 
-    let mut removed_fields = Vec::new();
-    let mut orientation_value: Option<u16> = None;
-    let mut had_sensitive_metadata = false;
-
-    // First pass: scan segments, detect orientation, detect sensitive metadata
+    let mut removed = Vec::new();
+    let mut orientation: Option<u16> = None;
+    let mut body = Vec::with_capacity(data.len());
     let mut offset = 2;
+
     while offset + 1 < data.len() {
         if data[offset] != 0xFF {
-            // Not a marker boundary
-            break;
+            // Decoders skip stray bytes between segments, so they can hide data.
+            note(&mut removed, "Stray data between image segments");
+            offset += 1;
+            continue;
         }
-
         let marker = data[offset + 1];
+        if marker == 0xFF {
+            offset += 1;
+            continue;
+        }
+        let start = offset;
         offset += 2;
 
-        // Skip standalone fill bytes 0xFF
-        if marker == 0xFF || marker == 0x00 {
-            continue;
-        }
-
-        // SOI (0xD8), EOI (0xD9), RST0-RST7 (0xD0-0xD7) have no length field
-        if marker == 0xD8 || marker == 0xD9 || (0xD0..=0xD7).contains(&marker) {
-            continue;
-        }
-
-        // SOS (0xDA): Start of Scan. The rest is compressed bitstream up to EOI.
-        if marker == 0xDA {
-            break;
+        match marker {
+            0xD9 => {
+                body.extend_from_slice(&[0xFF, 0xD9]);
+                if offset < data.len() {
+                    note(
+                        &mut removed,
+                        "Data stored after the image, such as a motion photo video",
+                    );
+                }
+                return finish(data, orientation, body, removed);
+            }
+            // Markers without a length: none of them belong between segments.
+            0x00 | 0x01 | 0xD0..=0xD8 => continue,
+            _ => {}
         }
 
         if offset + 2 > data.len() {
@@ -52,132 +65,91 @@ pub fn strip_jpeg(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberErro
                 "Truncated JPEG marker segment length".to_string(),
             ));
         }
-
         let seg_len = u16::from_be_bytes([data[offset], data[offset + 1]]) as usize;
         if seg_len < 2 || offset + seg_len > data.len() {
             return Err(EmberError::InvalidMetadata(
                 "Invalid JPEG marker segment length".to_string(),
             ));
         }
-
-        let payload = &data[offset + 2..offset + seg_len];
+        let end = offset + seg_len;
+        let payload = &data[offset + 2..end];
+        offset = end;
 
         match marker {
-            0xE1 => {
-                // APP1: EXIF or XMP
-                if payload.starts_with(b"Exif\0\0") {
-                    had_sensitive_metadata = true;
-                    if !removed_fields
-                        .iter()
-                        .any(|f: &String| f.contains("EXIF metadata"))
+            // Start of scan: the header, then compressed data up to the next real marker.
+            // Progressive images have several scans with tables between them.
+            0xDA => {
+                while offset < data.len() {
+                    let next = data.get(offset + 1).copied();
+                    if data[offset] == 0xFF
+                        && !matches!(next, Some(0x00) | Some(0xFF) | Some(0xD0..=0xD7) | None)
                     {
-                        removed_fields.push("EXIF metadata / GPS coordinates (APP1)".to_string());
+                        break;
                     }
-                    if let Some(orient) = extract_exif_orientation(&payload[6..]) {
-                        if (1..=8).contains(&orient) {
-                            orientation_value = Some(orient);
-                        }
+                    offset += 1;
+                }
+                body.extend_from_slice(&data[start..offset]);
+            }
+            // Frame headers, Huffman and arithmetic tables, quantisation, restart interval.
+            0xC0..=0xCF | 0xDB | 0xDC | 0xDD | 0xDE | 0xDF => {
+                body.extend_from_slice(&data[start..end])
+            }
+            // JFIF header, without its optional thumbnail.
+            0xE0 if payload.starts_with(b"JFIF\0") && payload.len() >= 14 => {
+                if payload.len() > 14 || payload[12] != 0 || payload[13] != 0 {
+                    note(&mut removed, "Embedded thumbnail (APP0)");
+                }
+                body.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x10]);
+                body.extend_from_slice(&payload[..12]);
+                body.extend_from_slice(&[0, 0]);
+            }
+            // Colour profile and the Adobe colour transform change how the image looks.
+            0xE2 if payload.starts_with(b"ICC_PROFILE\0") => {
+                body.extend_from_slice(&data[start..end])
+            }
+            0xEE if payload.starts_with(b"Adobe") => body.extend_from_slice(&data[start..end]),
+
+            0xE1 if payload.starts_with(b"Exif\0\0") => {
+                note(&mut removed, "EXIF metadata / GPS coordinates (APP1)");
+                if let Some(value) = extract_exif_orientation(&payload[6..]) {
+                    if (1..=8).contains(&value) {
+                        orientation = Some(value);
                     }
-                } else if payload.starts_with(b"http://ns.adobe.com/xap/1.0/") {
-                    had_sensitive_metadata = true;
-                    removed_fields.push("XMP metadata packet (APP1)".to_string());
-                } else {
-                    had_sensitive_metadata = true;
-                    removed_fields.push("APP1 metadata segment".to_string());
                 }
             }
-            0xE2 => {
-                // APP2: Flashpix, preview, or ICC
-                if payload.starts_with(b"FPXR\0") {
-                    had_sensitive_metadata = true;
-                    removed_fields.push("Flashpix metadata (APP2)".to_string());
-                }
+            0xE1 if payload.starts_with(b"http://ns.adobe.com/") => {
+                note(&mut removed, "XMP metadata packet (APP1)")
             }
-            0xED => {
-                // APP13: Photoshop IRB / IPTC
-                had_sensitive_metadata = true;
-                removed_fields.push("Photoshop / IPTC metadata (APP13)".to_string());
-            }
-            0xFE => {
-                // COM: Comment
-                had_sensitive_metadata = true;
-                removed_fields.push("User comments (COM)".to_string());
-            }
-            _ => {}
-        }
-
-        offset += seg_len;
-    }
-
-    if !had_sensitive_metadata {
-        return Ok((data.to_vec(), Vec::new(), false));
-    }
-
-    // Second pass: construct clean JPEG
-    let mut out = Vec::with_capacity(data.len());
-    out.extend_from_slice(&[0xFF, 0xD8]); // SOI
-
-    // If orientation was non-default (> 1), emit minimal clean EXIF APP1
-    if let Some(orient) = orientation_value {
-        if orient > 1 {
-            let minimal_exif = build_minimal_orientation_app1(orient);
-            out.extend_from_slice(&minimal_exif);
+            0xE0 => note(&mut removed, "Embedded thumbnail (APP0)"),
+            0xED => note(&mut removed, "Photoshop / IPTC metadata (APP13)"),
+            0xFE => note(&mut removed, "User comments (COM)"),
+            other => note(
+                &mut removed,
+                &format!("Application data (segment 0x{other:02X})"),
+            ),
         }
     }
 
-    offset = 2;
-    while offset + 1 < data.len() {
-        if data[offset] != 0xFF {
-            // Append remaining bytes (scan data) and break
-            out.extend_from_slice(&data[offset..]);
-            break;
-        }
+    // No end marker: the image is cut short, but everything kept above is image data.
+    finish(data, orientation, body, removed)
+}
 
-        let marker = data[offset + 1];
-        let seg_start = offset;
-        offset += 2;
-
-        if marker == 0xFF || marker == 0x00 {
-            out.extend_from_slice(&[0xFF, marker]);
-            continue;
-        }
-
-        if marker == 0xD8 || (0xD0..=0xD7).contains(&marker) {
-            out.extend_from_slice(&[0xFF, marker]);
-            continue;
-        }
-
-        if marker == 0xD9 {
-            out.extend_from_slice(&[0xFF, 0xD9]);
-            break;
-        }
-
-        if marker == 0xDA {
-            // SOS: Copy SOS header and all remaining data to end
-            out.extend_from_slice(&data[seg_start..]);
-            break;
-        }
-
-        let seg_len = u16::from_be_bytes([data[offset], data[offset + 1]]) as usize;
-        let seg_end = offset + seg_len;
-
-        // Skip sensitive segments
-        let should_strip = match marker {
-            0xE1 => true, // All original APP1 (replaced by minimal if needed)
-            0xED => true, // APP13 Photoshop/IPTC
-            0xFE => true, // COM Comments
-            0xE2 if data[offset + 2..seg_end].starts_with(b"FPXR\0") => true,
-            _ => false,
-        };
-
-        if !should_strip {
-            out.extend_from_slice(&data[seg_start..seg_end]);
-        }
-
-        offset = seg_end;
+fn finish(
+    data: &[u8],
+    orientation: Option<u16>,
+    body: Vec<u8>,
+    removed: Vec<String>,
+) -> Result<(Vec<u8>, Vec<String>, bool), EmberError> {
+    let mut out = Vec::with_capacity(body.len() + 40);
+    out.extend_from_slice(&[0xFF, 0xD8]);
+    if let Some(value) = orientation.filter(|value| *value > 1) {
+        out.extend_from_slice(&build_minimal_orientation_app1(value));
     }
-
-    Ok((out, removed_fields, true))
+    out.extend_from_slice(&body);
+    if out == data {
+        return Ok((out, Vec::new(), false));
+    }
+    Ok((out, removed, true))
 }
 
 /// Parses TIFF header inside EXIF payload to extract Orientation tag 0x0112.

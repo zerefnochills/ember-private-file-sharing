@@ -3,7 +3,7 @@
 use std::time::Duration;
 use tokio::time::sleep;
 
-use crate::model::BlobState;
+use crate::model::{BlobState, EndReason, Tombstone};
 use crate::state::{now_secs, AppState};
 
 /// Runs a single sweep iteration across all stored blobs.
@@ -23,14 +23,15 @@ pub async fn sweep_once(state: &AppState) -> usize {
                 && now >= record.created_at + state.upload_timeout_secs);
 
         if should_delete {
-            let tombstone_exp = if now >= record.expires_at {
-                record.expires_at + 3600
+            let lapsed = now < record.expires_at && record.state == BlobState::Available;
+            let reason = if lapsed {
+                EndReason::ClaimLapsed
             } else {
-                now + 3600
+                EndReason::Expired
             };
             let _ = state
                 .storage
-                .record_tombstone(&record.id, tombstone_exp)
+                .record_tombstone(&record.id, &Tombstone::new(&record, reason, now))
                 .await;
             if state.storage.delete_blob(&record.id).await.is_ok() {
                 deleted_count += 1;
@@ -54,6 +55,7 @@ pub async fn sweep_once(state: &AppState) -> usize {
         }
     }
 
+    let _ = state.storage.sweep_tombstones(now).await;
     state.pow.sweep_expired().await;
     state.rate_limiter.sweep_expired().await;
     state.access_logger.prune_expired(now);

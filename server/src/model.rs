@@ -92,6 +92,86 @@ pub struct BlobRecord {
     pub claim_expires_at: Option<u64>,
 }
 
+/// Why a blob is no longer on the relay. This is what the relay did or was told; it says
+/// nothing about copies that were already downloaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EndReason {
+    /// The recipient's client reported that it opened the drop, so the relay deleted it.
+    RecipientFinished,
+    /// Someone started opening a one-time drop but never reported finishing.
+    ClaimLapsed,
+    /// The time limit passed.
+    Expired,
+    /// The sender deleted it.
+    Revoked,
+    /// The operator removed it.
+    Removed,
+}
+
+/// Record kept after a blob is deleted, until `expires_at`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Tombstone {
+    pub expires_at: u64,
+    /// Absent on records written before reasons were stored.
+    #[serde(default)]
+    pub reason: Option<EndReason>,
+    #[serde(default)]
+    pub ended_at: Option<u64>,
+    /// Lets the sender, and nobody else, read the reason.
+    #[serde(default)]
+    pub delete_token_hash: Option<[u8; 32]>,
+}
+
+impl Tombstone {
+    /// How long the reason stays readable after the drop would have expired.
+    const GRACE_SECS: u64 = 3600;
+
+    pub fn new(record: &BlobRecord, reason: EndReason, now: u64) -> Self {
+        Self {
+            expires_at: record.expires_at.max(now) + Self::GRACE_SECS,
+            reason: Some(reason),
+            ended_at: Some(now),
+            delete_token_hash: Some(record.delete_token_hash),
+        }
+    }
+}
+
+/// State of a drop as the sender sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptState {
+    Uploading,
+    Available,
+    /// A one-time drop is being opened right now.
+    Claimed,
+    RecipientFinished,
+    ClaimLapsed,
+    Expired,
+    Revoked,
+    Removed,
+}
+
+impl From<EndReason> for ReceiptState {
+    fn from(reason: EndReason) -> Self {
+        match reason {
+            EndReason::RecipientFinished => Self::RecipientFinished,
+            EndReason::ClaimLapsed => Self::ClaimLapsed,
+            EndReason::Expired => Self::Expired,
+            EndReason::Revoked => Self::Revoked,
+            EndReason::Removed => Self::Removed,
+        }
+    }
+}
+
+/// Response for GET /v1/blobs/{id}/receipt
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReceiptResponse {
+    pub state: ReceiptState,
+    /// When the drop ended, in Unix seconds. Absent while it is still on the relay.
+    pub ended_at: Option<u64>,
+}
+
 /// Request body for POST /v1/mailboxes
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateMailboxRequest {

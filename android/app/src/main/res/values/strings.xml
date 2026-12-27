@@ -77,10 +77,10 @@
     <string name="error_integrity">This drop was damaged or changed on the way, so nothing was opened. Ask the sender for a new link.</string>
     <string name="error_generic">That did not work. Check your connection, the link and the passphrase, then try again.</string>
     <string name="error_check_inputs">Check the relay address, link, file and passphrase.</string>
-    <string name="metadata_removed">Removed hidden details from this %1$s: %2$s.</string>
-    <string name="metadata_clean">No hidden details found in this %1$s.</string>
+    <string name="metadata_removed">Removed from this %1$s: %2$s.</string>
+    <string name="metadata_clean">Ember checked this %1$s and found none of the hidden details it looks for.</string>
     <string name="metadata_skipped">Ember did not check this file for hidden details such as location or author.</string>
-    <string name="metadata_not_stripped">Ember cannot remove hidden details from this file type (%1$s). It may still contain a location or author.</string>
+    <string name="metadata_not_stripped">Ember did not remove hidden details from this file (%1$s). It may still show a location or author.</string>
     <string name="qr_camera_preview">Camera preview for scanning an Ember link QR code</string>
     <string name="chooser_share_link">Share Ember link</string>
     <string name="thread_start">Start a chat</string>
@@ -135,7 +135,7 @@
     </plurals>
     <string name="time_left_hours">%1$d h %2$d min left</string>
     <string name="time_left_minutes">%1$d min left</string>
-    <string name="burn_after_view_note">Deleted from the relay after the first person opens it.</string>
+    <string name="burn_after_view_note">The relay deletes it after the first opening.</string>
     <string name="passphrase_note">Share it separately from the link.</string>
     <string name="passphrase_switch">Lock with a passphrase</string>
     <string name="sent_title">Your link is ready</string>
@@ -146,7 +146,7 @@
     <string name="drop_waiting">A drop is waiting for you</string>
     <string name="drop_opens_once">This drop opens once</string>
     <string name="drop_locked">The sender locked it with a passphrase.</string>
-    <string name="drop_once_warning">It is deleted from the relay as soon as you open it. Be ready to read or save it now.</string>
+    <string name="drop_once_warning">The relay deletes it as soon as you open it. Be ready to read or save it now.</string>
     <string name="action_open_drop">Open drop</string>
     <string name="message_title">Your message</string>
     <string name="file_title">Your file is ready</string>
@@ -157,7 +157,7 @@
     <string name="action_save">Save</string>
     <string name="action_back">Back</string>
     <string name="action_done">Done</string>
-    <string name="home_title">Send it once. Only they can open it.</string>
+    <string name="home_title">You don\'t need my number. You just need the file.</string>
     <string name="home_limit">Gone within 12 hours.</string>
     <string name="home_message">Message</string>
     <string name="home_photo">Photo</string>
@@ -166,16 +166,11 @@
     <string name="hours_hint">Slide to choose. A smaller flame means less time.</string>
     <string name="qr_hint">They can scan this, or you can share the link.</string>
     <string name="scan_hint">Point the camera at an Ember QR code.</string>
-    <string name="relay_deleted">The relay has deleted this drop.</string>
+    <string name="relay_deleted">The relay deletes its copy now.</string>
     <string name="drop_gone_warning">If you did not open it yourself, tell the sender. Someone else may have used the link.</string>
     <string name="sent_list_title">Sent drops</string>
     <string name="sent_list_empty">Nothing here. Drops you send stay listed until their time runs out.</string>
-    <string name="sent_list_note">Ember keeps this list on your phone only, without the link, the message or the file name. Entries disappear when the drop expires.</string>
-    <string name="sent_state_unopened">Not opened yet</string>
-    <string name="sent_state_available">Anyone with the link can open it</string>
-    <string name="sent_state_opened">Someone opened it. Ask your recipient if it was them.</string>
-    <string name="sent_state_gone">No longer on the relay</string>
-    <string name="sent_state_unknown">Not checked yet</string>
+    <string name="sent_list_note">This list stays on your phone. It never holds the link or the content, and entries go away after the drop expires.</string>
     <string name="action_check_again">Check again</string>
     <string name="action_take_back">Take it back</string>
     <string name="action_forget">Remove from list</string>
@@ -199,4 +194,15 @@
     <string name="home_drops_empty">Nothing sent yet. Drops wait here until their time runs out.</string>
     <string name="chip_opened">Opened</string>
     <string name="chip_gone">Gone</string>
+    <!-- What Ember knows about a sent drop. Never word a missing confirmation as "unopened". -->
+    <string name="state_not_checked">Not checked yet</string>
+    <string name="state_waiting">On the relay. Ember cannot tell if anyone has opened it.</string>
+    <string name="state_waiting_once">On the relay. No opening confirmed.</string>
+    <string name="state_opening">Someone is opening it now.</string>
+    <string name="state_opened">Their app confirmed opening it. The relay reports its copy deleted.</string>
+    <string name="state_opening_lapsed">Someone started opening it but never confirmed. The relay reports its copy deleted.</string>
+    <string name="state_expired">Time ran out. No opening was confirmed to this phone.</string>
+    <string name="state_revoked">You took it back. The relay reports its copy deleted.</string>
+    <string name="state_removed">The relay\'s operator removed it.</string>
+    <string name="state_gone">No longer on the relay. It did not say why.</string>
 </resources>

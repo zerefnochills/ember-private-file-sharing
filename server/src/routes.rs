@@ -22,10 +22,10 @@ use ember_protocol::{
 use crate::error::ServerError;
 use crate::model::{
     AdminTakedownRequest, BlobMetadataResponse, BlobRecord, BlobState, ClaimResponse,
-    CreateBlobRequest, CreateBlobResponse, CreateMailboxRequest, CreateMailboxResponse,
+    CreateBlobRequest, CreateBlobResponse, CreateMailboxRequest, CreateMailboxResponse, EndReason,
     GetMessagesResponse, MailboxMessageItem, MailboxMetadataResponse, MailboxRecord,
-    PowSolutionPayload, PushMessageRequest, PushMessageResponse, ReportRecord, SubmitReportRequest,
-    SubmitReportResponse, TakedownRecord,
+    PowSolutionPayload, PushMessageRequest, PushMessageResponse, ReceiptResponse, ReceiptState,
+    ReportRecord, SubmitReportRequest, SubmitReportResponse, TakedownRecord, Tombstone,
 };
 use crate::state::{now_secs, resolve_client_ip, AppState};
 
@@ -55,6 +55,7 @@ pub fn public_router(state: AppState) -> Router {
             put(upload_part).get(download_part),
         )
         .route("/v1/blobs/{id}/complete", post(complete_blob))
+        .route("/v1/blobs/{id}/receipt", get(get_receipt))
         .route("/v1/blobs/{id}/claim", post(claim_blob))
         .route("/v1/blobs/{id}/finish", post(finish_blob))
         .route("/v1/mailboxes", post(create_mailbox))
@@ -234,7 +235,7 @@ async fn check_lazy_expiry(state: &AppState, record: &BlobRecord) -> Result<(), 
     if now >= record.expires_at {
         let _ = state
             .storage
-            .record_tombstone(&record.id, record.expires_at + 3600)
+            .record_tombstone(&record.id, &Tombstone::new(record, EndReason::Expired, now))
             .await;
         let _ = state.storage.delete_blob(&record.id).await;
         return Err(ServerError::Gone);
@@ -244,7 +245,13 @@ async fn check_lazy_expiry(state: &AppState, record: &BlobRecord) -> Result<(), 
     if record.burn {
         if let Some(claim_exp) = record.claim_expires_at {
             if now >= claim_exp {
-                let _ = state.storage.record_tombstone(&record.id, now + 3600).await;
+                let _ = state
+                    .storage
+                    .record_tombstone(
+                        &record.id,
+                        &Tombstone::new(record, EndReason::ClaimLapsed, now),
+                    )
+                    .await;
                 let _ = state.storage.delete_blob(&record.id).await;
                 return Err(ServerError::Gone);
             }
@@ -563,7 +570,7 @@ async fn claim_blob(
             // Claim expired without finish -> delete blob
             state
                 .storage
-                .record_tombstone(&id, record.expires_at)
+                .record_tombstone(&id, &Tombstone::new(&record, EndReason::ClaimLapsed, now))
                 .await?;
             state.storage.delete_blob(&id).await?;
             return Err(ServerError::Gone);
@@ -688,7 +695,10 @@ async fn finish_blob(
         // Delete burned blob immediately upon verified finish, and record tombstone!
         state
             .storage
-            .record_tombstone(&id, record.expires_at)
+            .record_tombstone(
+                &id,
+                &Tombstone::new(&record, EndReason::RecipientFinished, now_secs()),
+            )
             .await?;
         state.storage.delete_blob(&id).await?;
     }
@@ -717,7 +727,10 @@ async fn delete_blob(
 
     state
         .storage
-        .record_tombstone(&id, record.expires_at)
+        .record_tombstone(
+            &id,
+            &Tombstone::new(&record, EndReason::Revoked, now_secs()),
+        )
         .await?;
     state.storage.delete_blob(&id).await?;
 
@@ -726,6 +739,61 @@ async fn delete_blob(
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)
+}
+
+/// GET /v1/blobs/{id}/receipt
+///
+/// Tells the sender what happened to a drop. Requires the delete token, so a recipient or a
+/// link holder cannot learn whether, when or why it ended.
+async fn get_receipt(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
+) -> Result<Response, ServerError> {
+    validate_blob_id(&id)?;
+    let presented = hash_token(&extract_bearer_token(&headers)?);
+    let authorised =
+        |stored: &[u8; 32]| -> bool { bool::from(presented.as_slice().ct_eq(stored.as_slice())) };
+
+    if let Some(record) = state.storage.get_blob(&id).await? {
+        if !authorised(&record.delete_token_hash) {
+            return Err(ServerError::Unauthorized);
+        }
+        // Expires or releases the drop first when its time has passed.
+        if check_lazy_expiry(&state, &record).await.is_ok() {
+            let now = now_secs();
+            let receipt = match record.state {
+                BlobState::Uploading => ReceiptState::Uploading,
+                BlobState::Available if record.claim_expires_at.is_some_and(|exp| now < exp) => {
+                    ReceiptState::Claimed
+                }
+                BlobState::Available => ReceiptState::Available,
+            };
+            return Ok(receipt_response(receipt, None));
+        }
+    }
+
+    let tombstone = state
+        .storage
+        .get_tombstone(&id)
+        .await?
+        .ok_or(ServerError::NotFound)?;
+    match (tombstone.reason, tombstone.delete_token_hash) {
+        (Some(reason), Some(stored)) if authorised(&stored) => {
+            Ok(receipt_response(reason.into(), tombstone.ended_at))
+        }
+        (_, Some(_)) => Err(ServerError::Unauthorized),
+        // Written by an older relay: the drop is gone, and the reason is not known.
+        _ => Err(ServerError::Gone),
+    }
+}
+
+fn receipt_response(state: ReceiptState, ended_at: Option<u64>) -> Response {
+    let mut response = Json(ReceiptResponse { state, ended_at }).into_response();
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 #[derive(Debug, Deserialize)]
@@ -1169,11 +1237,18 @@ async fn admin_takedown(
 
     match req.target_type.as_str() {
         "blob" => {
+            let now = now_secs();
+            let record = state.storage.get_blob(&req.target_id).await?;
             let _ = state.storage.delete_blob(&req.target_id).await;
-            let tombstone_exp = now_secs() + state.max_ttl_secs;
+            let tombstone = Tombstone {
+                expires_at: now + state.max_ttl_secs,
+                reason: Some(EndReason::Removed),
+                ended_at: Some(now),
+                delete_token_hash: record.map(|record| record.delete_token_hash),
+            };
             let _ = state
                 .storage
-                .record_tombstone(&req.target_id, tombstone_exp)
+                .record_tombstone(&req.target_id, &tombstone)
                 .await;
         }
         "mailbox" => {

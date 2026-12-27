@@ -77,7 +77,6 @@ private object WaveShape : Shape {
 fun HomeScreen(
     notice: Notice?,
     drops: List<SentDrop>,
-    states: Map<String, SentDropState>,
     nowSeconds: Long,
     enabled: Boolean,
     menu: @Composable () -> Unit,
@@ -101,7 +100,7 @@ fun HomeScreen(
                     SendTiles(enabled, onMessage, onPhoto, onFile)
                     SectionTitle(stringResource(R.string.home_drops))
                 }
-                DropShelf(drops, states, nowSeconds, enabled, onSentList)
+                DropShelf(drops, nowSeconds, enabled, onSentList)
             }
             BottomBar(
                 enabled, onScan, onPaste, onSentList,
@@ -179,7 +178,6 @@ private fun SendTiles(enabled: Boolean, onMessage: () -> Unit, onPhoto: () -> Un
 @Composable
 private fun DropShelf(
     drops: List<SentDrop>,
-    states: Map<String, SentDropState>,
     nowSeconds: Long,
     enabled: Boolean,
     onOpen: () -> Unit,
@@ -202,7 +200,8 @@ private fun DropShelf(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         drops.forEach { drop ->
-            val gone = states[drop.blobId] == SentDropState.Gone
+            val state = drop.receiptAt(nowSeconds).state
+            val gone = state.isOver
             Surface(onOpen, Modifier.width(148.dp), enabled, MaterialTheme.shapes.large, colors.surfaceContainer) {
                 Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     EmberBuddy(if (gone) 0 else hoursLeft(drop.expiresAt, nowSeconds), Modifier.width(70.dp))
@@ -213,7 +212,7 @@ private fun DropShelf(
                     )
                     Chip(
                         when {
-                            gone && drop.opensOnce -> stringResource(R.string.chip_opened)
+                            state == DropState.Opened -> stringResource(R.string.chip_opened)
                             gone -> stringResource(R.string.chip_gone)
                             else -> timeLeft(drop.expiresAt, nowSeconds)
                         },

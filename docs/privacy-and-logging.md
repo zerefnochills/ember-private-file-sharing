@@ -13,6 +13,7 @@
 | Blob record | Enforce expiry and limits | Random blob ID, created time, expiry time, total size, part count, burn flag, state | Deleted with the blob |
 | Delete token hash | Authorise early delete and uploads | Hash only, never the token | Deleted with the blob |
 | Claim record (burn blobs) | One-time download | Hash of the claim token, claim expiry | Deleted with the blob |
+| Deletion record | Tell the sender why a drop ended | Random blob ID, end time, reason, delete token hash | Until one hour after the drop would have expired; 12 hours for operator removals |
 | Rate-limit counters | Throttle abuse | Short-lived counters keyed by network address (or a truncated form) | Minutes (target 15 minutes), memory only where possible |
 | Proof-of-work challenge records | Prevent replay | Challenge ID, expiry | Minutes |
 | Access and security log | Operate, secure and investigate incidents; meet CERT-In style duties | See section 2 | Configurable (default 30 days). Persisted to disk in append-only JSONL format (`--access-log-file`) and pruned automatically by the scheduled background sweeper (`--access-log-retention-days`). Pending written advice from an Indian technology lawyer regarding whether CERT-In 180-day retention applies. |

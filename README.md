@@ -2,10 +2,10 @@
 
 # 🔥 Ember
 
-**Send it once. Only they can open it.**
+**Just the file.**
 
-A private file-sharing app for Android and desktop.
-No account. No phone number. Encrypted on your device before anything leaves it.
+You don't need my number. You just need the file.
+No account. Encrypted on your device before anything leaves it.
 
 ![Status](https://img.shields.io/badge/status-early%20development-orange)
 ![Milestones](https://img.shields.io/badge/milestones-M0%E2%80%93M10%20done-brightgreen)
@@ -63,8 +63,8 @@ sequenceDiagram
 | 🧾 | No accounts, no phone numbers, no sign-up | ✅ Built |
 | 🔑 | Optional passphrase on top of the link key (Argon2id) | ✅ Built |
 | ⏳ | Server-enforced expiry of 12 hours at most | ✅ Built |
-| 🔥 | Burn after first completed view | ✅ Built |
-| 🧹 | Location and author metadata stripped from photos and documents before upload | ✅ Built |
+| 🔥 | Open once: the relay deletes the drop after the first opening | ✅ Built |
+| 🧹 | Location, author and other hidden details removed from JPEG, PNG, WebP and PDF before upload; the app says when it could not clean a file | ✅ Built |
 | 📷 | QR code create and scan, share-sheet and paste-link intake | ✅ Built |
 | 🌐 | Receive-only web page, no install needed | ✅ Built |
 | 💻 | Command-line client for testing and scripting | ✅ Built |
@@ -83,10 +83,13 @@ Ember is a privacy tool, so it says plainly what it cannot do.
 <details open>
 <summary><b>What Ember cannot promise</b></summary>
 
+- **Anyone with the link can open the drop.** Ember does not know who they are.
 - **A recipient can keep a copy.** Screenshots, a camera, or a saved file defeat expiry. Expiry cannot prevent that.
 - **A modified app can ignore expiry rules** on the device that runs it.
 - **The server cannot read content, but it can see metadata** such as timing and network addresses. What is stored is described in [`docs/privacy-and-logging.md`](docs/privacy-and-logging.md).
-- **Whoever holds the link can open the drop**, unless a passphrase is also set.
+- **Deletion is what the relay reports.** Nobody can prove remotely that no copy exists.
+- **No confirmation does not mean unopened.** For drops that can be opened more than once, Ember cannot tell whether anyone did.
+- **Removing hidden details has limits.** Ember removes the fields it knows. What is visible in the file stays, and so do attachments inside a PDF.
 - **Threads are new.** The thread handshake is built on the audited `snow` (Noise) library, but it has not yet had an independent review. No claims are made about thread forward secrecy until it has.
 - **Not an app for classified or government use.**
 

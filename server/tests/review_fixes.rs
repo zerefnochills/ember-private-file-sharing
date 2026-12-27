@@ -142,7 +142,10 @@ async fn filesystem_storage_ignores_path_traversal_ids() {
     for evil in ["..", ".", "../..", "/", "/etc", "a/b", ".tombstones"] {
         storage.delete_blob(evil).await.ok();
         storage.delete_mailbox(evil).await.ok();
-        storage.record_tombstone(evil, 0).await.ok();
+        storage
+            .record_tombstone(evil, &expired_tombstone())
+            .await
+            .ok();
     }
 
     assert!(root.exists(), "storage root must survive");
@@ -197,4 +200,13 @@ async fn oversized_report_is_rejected() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+fn expired_tombstone() -> ember_server::model::Tombstone {
+    ember_server::model::Tombstone {
+        expires_at: 0,
+        reason: None,
+        ended_at: None,
+        delete_token_hash: None,
+    }
 }

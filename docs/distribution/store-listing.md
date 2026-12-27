@@ -7,7 +7,7 @@
 Send files privately. End-to-end encrypted, account-free, auto-expires in 12h.
 
 ## Tagline
-Send it once. Only they can open it.
+You don't need my number. You just need the file. Private file sharing without an account.
 
 ---
 
@@ -21,7 +21,7 @@ Share sensitive documents, high-resolution scans, notes, or credentials with con
 
 * **Local End-to-End Encryption:** Your files are encrypted on your device before upload using audited libsodium-compatible cryptography (`crypto_secretstream_xchacha20poly1305`). The decryption key lives exclusively in the link fragment on your device and is never sent to or stored by our relay server.
 * **Account-Free & Clean:** No phone number, email address, password, or profile registration is ever requested.
-* **Automatic Expiration:** Drops automatically expire and are permanently erased after 12 hours.
+* **Automatic Expiration:** The relay deletes every drop within 12 hours. Copies that were already saved are not affected.
 * **Burn-After-View:** Choose burn-after-view to permanently remove files the moment the recipient finishes downloading.
 * **Metadata Stripping:** Automatically removes GPS location data, camera serial numbers, and author tags from photos and documents before encryption.
 * **Short 1:1 Private Threads:** Need to confirm receipt or exchange a follow-up? Start an optional, temporary chat thread protected by session-level forward-secret transport. Each thread uses disposable pseudonyms (like `amber-fox-4821`) and disappears when expired or closed.

@@ -21,8 +21,19 @@ pub fn strip_webp(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberErro
     let mut out = Vec::with_capacity(data.len());
     out.extend_from_slice(&data[0..12]); // RIFF + size + WEBP
 
+    // The header states where the image ends. Anything after that is not part of it.
+    let riff_size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as usize;
+    let end = riff_size
+        .saturating_add(8)
+        .saturating_add(riff_size % 2)
+        .min(data.len());
+    if end < data.len() {
+        removed_fields.push("Data stored after the image".to_string());
+        modified = true;
+    }
+
     let mut offset = 12;
-    while offset + 8 <= data.len() {
+    while offset + 8 <= end {
         let fourcc = &data[offset..offset + 4];
         let chunk_size = u32::from_le_bytes([
             data[offset + 4],
@@ -34,7 +45,7 @@ pub fn strip_webp(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberErro
         let padded_size = chunk_size + (chunk_size % 2);
         let total_chunk_len = 8 + padded_size;
 
-        if offset + total_chunk_len > data.len() {
+        if offset + total_chunk_len > end {
             return Err(EmberError::InvalidMetadata(
                 "Truncated or corrupted WebP chunk".to_string(),
             ));
@@ -68,8 +79,12 @@ pub fn strip_webp(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberErro
                 }
                 out.extend_from_slice(&vp8x_header);
             }
-            _ => {
+            b"VP8 " | b"VP8L" | b"ALPH" | b"ANIM" | b"ANMF" | b"ICCP" => {
                 out.extend_from_slice(&data[offset..offset + total_chunk_len]);
+            }
+            _ => {
+                removed_fields.push("Unknown application data".to_string());
+                modified = true;
             }
         }
 

@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun SentListScreen(
     drops: List<SentDrop>,
-    states: Map<String, SentDropState>,
     nowSeconds: Long,
     notice: Notice?,
     busy: Boolean,
@@ -42,7 +41,7 @@ fun SentListScreen(
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             drops.forEach { drop ->
-                SentDropCard(drop, states[drop.blobId] ?: SentDropState.Unknown, nowSeconds, !busy, onTakeBack, onForget)
+                SentDropCard(drop, drop.receiptAt(nowSeconds).state, nowSeconds, !busy, onTakeBack, onForget)
             }
         }
         Text(
@@ -57,13 +56,13 @@ fun SentListScreen(
 @Composable
 private fun SentDropCard(
     drop: SentDrop,
-    state: SentDropState,
+    state: DropState,
     nowSeconds: Long,
     enabled: Boolean,
     onTakeBack: (SentDrop) -> Unit,
     onForget: (SentDrop) -> Unit,
 ) {
-    val gone = state == SentDropState.Gone
+    val gone = state.isOver
     Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             EmberBuddy(if (gone) 0 else hoursLeft(drop.expiresAt, nowSeconds), Modifier.width(78.dp))
@@ -74,7 +73,7 @@ private fun SentDropCard(
                 )
                 Chip(
                     when {
-                        gone && drop.opensOnce -> stringResource(R.string.chip_opened)
+                        state == DropState.Opened -> stringResource(R.string.chip_opened)
                         gone -> stringResource(R.string.chip_gone)
                         else -> timeLeft(drop.expiresAt, nowSeconds)
                     },
@@ -83,12 +82,16 @@ private fun SentDropCard(
                 )
                 Text(
                     stringResource(
-                        when {
-                            gone && drop.opensOnce -> R.string.sent_state_opened
-                            gone -> R.string.sent_state_gone
-                            state == SentDropState.Unknown -> R.string.sent_state_unknown
-                            drop.opensOnce -> R.string.sent_state_unopened
-                            else -> R.string.sent_state_available
+                        when (state) {
+                            DropState.NotChecked -> R.string.state_not_checked
+                            DropState.Waiting -> if (drop.opensOnce) R.string.state_waiting_once else R.string.state_waiting
+                            DropState.Opening -> R.string.state_opening
+                            DropState.Opened -> R.string.state_opened
+                            DropState.OpeningLapsed -> R.string.state_opening_lapsed
+                            DropState.Expired -> R.string.state_expired
+                            DropState.Revoked -> R.string.state_revoked
+                            DropState.Removed -> R.string.state_removed
+                            DropState.GoneUnexplained -> R.string.state_gone
                         },
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

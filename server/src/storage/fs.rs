@@ -8,7 +8,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::error::ServerError;
 use crate::model::{
-    BlobRecord, MailboxMessageRecord, MailboxRecord, ReportRecord, TakedownRecord,
+    BlobRecord, MailboxMessageRecord, MailboxRecord, ReportRecord, TakedownRecord, Tombstone,
     TransparencyStats,
 };
 use crate::storage::Storage;
@@ -89,6 +89,19 @@ impl FilesystemStorage {
     fn report_path(&self, id: &str) -> PathBuf {
         self.reports_dir().join(format!("{id}.json"))
     }
+}
+
+/// Reads a tombstone file. Older relays stored only the expiry time.
+fn parse_tombstone(content: &str) -> Option<Tombstone> {
+    if let Ok(expires_at) = content.trim().parse::<u64>() {
+        return Some(Tombstone {
+            expires_at,
+            reason: None,
+            ended_at: None,
+            delete_token_hash: None,
+        });
+    }
+    serde_json::from_str(content).ok()
 }
 
 #[async_trait]
@@ -199,13 +212,14 @@ impl Storage for FilesystemStorage {
         Ok(blobs)
     }
 
-    async fn record_tombstone(&self, id: &str, expires_at: u64) -> Result<(), ServerError> {
+    async fn record_tombstone(&self, id: &str, tombstone: &Tombstone) -> Result<(), ServerError> {
         let dir = self.tombstones_dir();
         fs::create_dir_all(&dir)
             .await
             .map_err(|e| ServerError::Storage(format!("Failed to create tombstones dir: {e}")))?;
 
-        let content = expires_at.to_string();
+        let content = serde_json::to_vec(tombstone)
+            .map_err(|e| ServerError::Storage(format!("Failed to encode tombstone: {e}")))?;
         fs::write(self.tombstone_path(id), content)
             .await
             .map_err(|e| ServerError::Storage(format!("Failed to write tombstone: {e}")))?;
@@ -214,6 +228,13 @@ impl Storage for FilesystemStorage {
 
     async fn is_tombstone(&self, id: &str) -> Result<bool, ServerError> {
         Ok(self.tombstone_path(id).exists())
+    }
+
+    async fn get_tombstone(&self, id: &str) -> Result<Option<Tombstone>, ServerError> {
+        Ok(fs::read_to_string(self.tombstone_path(id))
+            .await
+            .ok()
+            .and_then(|content| parse_tombstone(&content)))
     }
 
     async fn sweep_tombstones(&self, now: u64) -> Result<usize, ServerError> {
@@ -230,8 +251,8 @@ impl Storage for FilesystemStorage {
         let mut deleted = 0;
         while let Ok(Some(entry)) = entries.next_entry().await {
             if let Ok(content) = fs::read_to_string(entry.path()).await {
-                if let Ok(exp) = content.trim().parse::<u64>() {
-                    if now >= exp {
+                if let Some(tombstone) = parse_tombstone(&content) {
+                    if now >= tombstone.expires_at {
                         let _ = fs::remove_file(entry.path()).await;
                         deleted += 1;
                     }

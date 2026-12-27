@@ -77,7 +77,7 @@ fun EmberHome(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSh
     var pendingFile by remember { mutableStateOf<PreparedFileSend?>(null) }
     var sentLink by remember { mutableStateOf<SentLink?>(null) }
     var sentList by remember { mutableStateOf(sentDrops.read(nowSeconds())) }
-    var sentStates by remember { mutableStateOf(emptyMap<String, SentDropState>()) }
+    var sentStates by remember { mutableStateOf(emptyMap<String, DropReceipt>()) }
 
     // Receiving
     var receiveLink by remember { mutableStateOf("") }
@@ -227,17 +227,20 @@ fun EmberHome(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSh
         if (drops.isEmpty()) return
         runTask({ drops.associate { it.blobId to SentDrops.check(it) } }) { states ->
             sentStates = states
-            if (states.values.any { it == SentDropState.Unknown }) {
+            sentList = sentDrops.update(states, nowSeconds())
+            if (states.values.any { it.state == DropState.NotChecked }) {
                 showError(resources.getString(R.string.sent_check_failed))
             }
         }
     }
 
     fun takeBack(drop: SentDrop) {
-        runTask({ SentDrops.takeBack(drop) }) { deleted ->
-            sentList = sentDrops.remove(drop.blobId, nowSeconds())
+        runTask({ SentDrops.takeBack(drop, nowSeconds()) }) { receipt ->
+            sentList = sentDrops.update(mapOf(drop.blobId to receipt), nowSeconds())
             if (screen == Screen.Sent) goHome()
-            notice = Notice(resources.getString(if (deleted) R.string.take_back_done else R.string.take_back_too_late))
+            notice = Notice(
+                resources.getString(if (receipt.state == DropState.Revoked) R.string.take_back_done else R.string.take_back_too_late),
+            )
         }
     }
 
@@ -395,7 +398,6 @@ fun EmberHome(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSh
             Screen.Home -> HomeScreen(
                 notice = notice,
                 drops = sentList,
-                states = sentStates,
                 nowSeconds = now,
                 menu = {
                     HomeMenu(
@@ -488,7 +490,6 @@ fun EmberHome(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSh
             }
             Screen.SentList -> SentListScreen(
                 drops = sentList,
-                states = sentStates,
                 nowSeconds = now,
                 notice = notice,
                 busy = busy,

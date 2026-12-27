@@ -4,10 +4,11 @@
 //! according to `docs/EMBER_BUILD_GUIDE.md` milestone M6.
 //!
 //! Supported formats:
-//! - JPEG: strips EXIF (GPS, camera make/model, timestamps), XMP, IPTC, and comments; preserves orientation.
-//! - PNG: strips eXIf, tEXt, zTXt, iTXt, tIME, dSIG; preserves image data.
-//! - WebP: strips EXIF and XMP chunks; clears VP8X flags; preserves image data.
-//! - PDF: sanitizes /Info author, creator, dates, keywords, and XMP metadata streams while preserving xref integrity.
+//! - JPEG, PNG, WebP: copy only the parts a decoder needs, so EXIF, XMP, IPTC, comments,
+//!   thumbnails, unknown data and anything after the end of the image are dropped.
+//! - PDF: parses the document and removes the information dictionary, XMP, editor data,
+//!   thumbnails, comment authors and earlier versions. Signed, encrypted and unreadable
+//!   files are left unchanged and reported as such.
 //!
 //! Unsupported formats pass through with clear status reporting (never a silent failure).
 
@@ -57,7 +58,8 @@ pub enum StripStatus {
         format: FileFormat,
         fields_removed: Vec<String>,
     },
-    /// Format is supported, but no sensitive metadata was present.
+    /// Format is supported, and none of the fields Ember looks for were present. This is not
+    /// proof that the file holds nothing identifying.
     NoMetadataFound { format: FileFormat },
     /// Format is not supported for metadata stripping; file passed through untouched.
     UnsupportedFormat { format: FileFormat, reason: String },
@@ -141,6 +143,7 @@ pub fn strip_metadata(
     filename_hint: Option<&str>,
 ) -> Result<MetadataStripResult, EmberError> {
     let format = detect_format(data, filename_hint);
+    let original = data;
 
     match format {
         FileFormat::Jpeg => {
@@ -207,25 +210,28 @@ pub fn strip_metadata(
             }
         }
         FileFormat::Pdf => {
-            let (clean_bytes, removed, modified) = pdf::strip_pdf(data)?;
-            if modified {
-                Ok(MetadataStripResult {
-                    status: StripStatus::Stripped {
-                        format: FileFormat::Pdf,
+            let (status, data) = match pdf::strip_pdf(data) {
+                pdf::PdfOutcome::Cleaned { data, removed } => (
+                    StripStatus::Stripped {
+                        format,
                         fields_removed: removed,
                     },
-                    modified: true,
-                    data: clean_bytes,
-                })
-            } else {
-                Ok(MetadataStripResult {
-                    status: StripStatus::NoMetadataFound {
-                        format: FileFormat::Pdf,
+                    Some(data),
+                ),
+                pdf::PdfOutcome::NothingFound => (StripStatus::NoMetadataFound { format }, None),
+                pdf::PdfOutcome::LeftUnchanged { reason } => (
+                    StripStatus::UnsupportedFormat {
+                        format,
+                        reason: reason.to_string(),
                     },
-                    modified: false,
-                    data: data.to_vec(),
-                })
-            }
+                    None,
+                ),
+            };
+            Ok(MetadataStripResult {
+                status,
+                modified: data.is_some(),
+                data: data.unwrap_or_else(|| original.to_vec()),
+            })
         }
         FileFormat::OfficeDocx | FileFormat::OfficeXlsx | FileFormat::OfficePptx => {
             Ok(MetadataStripResult {

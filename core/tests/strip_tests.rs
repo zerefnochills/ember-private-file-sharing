@@ -328,69 +328,6 @@ fn test_webp_strip_exif_and_xmp() {
 }
 
 #[test]
-fn test_pdf_strip_info_and_xmp() {
-    let pdf_source = b"%PDF-1.7\n\
-1 0 obj\n\
-<< /Type /Catalog /Pages 2 0 R >>\n\
-endobj\n\
-2 0 obj\n\
-<< /Type /Pages /Kids [3 0 R] /Count 1 >>\n\
-endobj\n\
-3 0 obj\n\
-<< /Type /Page /Parent 2 0 R >>\n\
-endobj\n\
-4 0 obj\n\
-<< /Author (Confidential Author John) /Creator (Secret Generator) /CreationDate (D:20261115120000Z) /Title (Internal Draft) >>\n\
-endobj\n\
-5 0 obj\n\
-<< /Type /Metadata /Length 50 >>\n\
-stream\n\
-<x:xmpmeta><dc:creator>John Doe</dc:creator></x:xmpmeta>\n\
-endstream\n\
-endobj\n\
-xref\n\
-0 6\n\
-0000000000 65535 f \n\
-0000000009 00000 n \n\
-0000000058 00000 n \n\
-0000000115 00000 n \n\
-0000000162 00000 n \n\
-0000000280 00000 n \n\
-trailer\n\
-<< /Size 6 /Root 1 0 R /Info 4 0 R >>\n\
-startxref\n\
-390\n\
-%%EOF\n";
-
-    let initial_str = String::from_utf8_lossy(pdf_source);
-    assert!(initial_str.contains("Confidential Author John"));
-    assert!(initial_str.contains("Secret Generator"));
-    assert!(initial_str.contains("D:20261115120000Z"));
-    assert!(initial_str.contains("Internal Draft"));
-    assert!(initial_str.contains("John Doe"));
-
-    let res = strip_metadata(pdf_source, Some("memo.pdf")).unwrap();
-    assert!(res.modified);
-
-    // Crucial check: byte length MUST be exactly identical to preserve xref offsets!
-    assert_eq!(
-        res.data.len(),
-        pdf_source.len(),
-        "Sanitized PDF must preserve byte length for xref validity"
-    );
-
-    let clean_str = String::from_utf8_lossy(&res.data);
-    assert!(!clean_str.contains("Confidential Author John"));
-    assert!(!clean_str.contains("Secret Generator"));
-    assert!(!clean_str.contains("D:20261115120000Z"));
-    assert!(!clean_str.contains("Internal Draft"));
-    assert!(!clean_str.contains("John Doe"));
-
-    assert!(clean_str.starts_with("%PDF-"));
-    assert!(clean_str.contains("%%EOF"));
-}
-
-#[test]
 fn test_clean_file_returns_no_metadata_found() {
     let clean_jpeg = build_test_jpeg(&[], b"RAW_SCAN_DATA");
     let res = strip_metadata(&clean_jpeg, Some("clean.jpg")).unwrap();
@@ -442,5 +379,262 @@ fn test_unsupported_formats_pass_through_with_status_never_silent() {
             assert!(reason.contains("Office Open XML"));
         }
         _ => panic!("Expected UnsupportedFormat for DOCX"),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Regression tests: data that used to pass through while Ember reported success.
+// ---------------------------------------------------------------------------
+
+use lopdf::{dictionary, Document, Object, Stream};
+
+fn contains(data: &[u8], needle: &str) -> bool {
+    data.windows(needle.len()).any(|w| w == needle.as_bytes())
+}
+
+/// Segments of a small but well-formed JPEG: tables, frame, scan with stuffed bytes, end.
+fn jpeg_with(before_scan: &[u8], after_end: &[u8]) -> Vec<u8> {
+    let mut out = vec![0xFF, 0xD8];
+    out.extend_from_slice(before_scan);
+    out.extend_from_slice(&[0xFF, 0xDB, 0x00, 0x04, 0x01, 0x02]);
+    out.extend_from_slice(&[0xFF, 0xC2, 0x00, 0x04, 0x03, 0x04]);
+    out.extend_from_slice(&[0xFF, 0xDA, 0x00, 0x04, 0x05, 0x06]);
+    out.extend_from_slice(&[0x11, 0xFF, 0x00, 0x22, 0xFF, 0xD3, 0x33]);
+    // A second scan, as in a progressive image, with a table before it.
+    out.extend_from_slice(&[0xFF, 0xC4, 0x00, 0x04, 0x07, 0x08]);
+    out.extend_from_slice(&[0xFF, 0xDA, 0x00, 0x04, 0x09, 0x0A, 0x44, 0x55]);
+    out.extend_from_slice(&[0xFF, 0xD9]);
+    out.extend_from_slice(after_end);
+    out
+}
+
+fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
+    let mut out = vec![0xFF, marker];
+    out.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
+    out.extend_from_slice(payload);
+    out
+}
+
+#[test]
+fn jpeg_drops_a_motion_photo_video_after_the_image() {
+    let clean = jpeg_with(&[], &[]);
+    let source = jpeg_with(&[], b"\0\0\0\x18ftypmp42 PRIVATE_VIDEO");
+    let res = strip_metadata(&source, Some("IMG_2041.jpg")).unwrap();
+    assert!(res.modified);
+    assert_eq!(res.data, clean, "image data must be unchanged");
+    let StripStatus::Stripped { fields_removed, .. } = res.status else {
+        panic!("the removal must be reported");
+    };
+    assert!(fields_removed.iter().any(|f| f.contains("after the image")));
+
+    // The result is stable, and only now counts as having nothing to remove.
+    let again = strip_metadata(&clean, Some("IMG_2041.jpg")).unwrap();
+    assert!(!again.modified);
+    assert!(matches!(again.status, StripStatus::NoMetadataFound { .. }));
+}
+
+#[test]
+fn jpeg_drops_unknown_segments_thumbnails_and_stray_bytes() {
+    let mut extra = segment(0xE0, b"JFXX\0\x10PRIVATE_THUMB");
+    extra.extend(segment(0xE2, b"MPF\0PRIVATE_MPF"));
+    extra.extend(segment(0xEB, b"JP PRIVATE_JUMBF"));
+    extra.extend(segment(0xE5, b"PRIVATE_VENDOR"));
+    extra.extend_from_slice(b"PRIVATE_STRAY");
+    let res = strip_metadata(&jpeg_with(&extra, &[]), Some("a.jpg")).unwrap();
+    assert!(!contains(&res.data, "PRIVATE"));
+    assert_eq!(res.data, jpeg_with(&[], &[]));
+}
+
+#[test]
+fn jpeg_keeps_what_changes_how_the_image_looks() {
+    let mut extra = segment(0xE0, b"JFIF\0\x01\x02\x00\x00\x01\x00\x01\x00\x00");
+    extra.extend(segment(0xE2, b"ICC_PROFILE\0\x01\x01profile"));
+    extra.extend(segment(0xEE, b"Adobe\0\x64\0\0\0\0\x01"));
+    let source = jpeg_with(&extra, &[]);
+    let res = strip_metadata(&source, Some("a.jpg")).unwrap();
+    assert!(!res.modified);
+    assert_eq!(res.data, source);
+}
+
+#[test]
+fn png_drops_data_after_the_image_and_unknown_chunks() {
+    fn chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut out = (body.len() as u32).to_be_bytes().to_vec();
+        out.extend_from_slice(kind);
+        out.extend_from_slice(body);
+        out.extend_from_slice(&[0; 4]);
+        out
+    }
+    let magic = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
+    let image = [chunk(b"IHDR", &[0; 13]), chunk(b"IDAT", &[1, 2, 3])].concat();
+    let clean = [&magic[..], &image, &chunk(b"IEND", &[])].concat();
+    let dirty = [
+        &magic[..],
+        &image,
+        &chunk(b"prVt", b"PRIVATE_CHUNK"),
+        &chunk(b"IEND", &[]),
+        b"PRIVATE_LEFTOVER_PIXELS",
+    ]
+    .concat();
+    let res = strip_metadata(&dirty, Some("shot.png")).unwrap();
+    assert!(res.modified);
+    assert_eq!(res.data, clean);
+}
+
+#[test]
+fn webp_drops_data_after_the_image_and_unknown_chunks() {
+    let mut body = b"WEBP".to_vec();
+    body.extend_from_slice(b"VP8L\x04\0\0\0data");
+    let clean_len = body.len() as u32;
+    let clean = [b"RIFF", &clean_len.to_le_bytes()[..], &body].concat();
+    body.extend_from_slice(b"prVt\x07\0\0\0PRIVATE\0");
+    let dirty = [
+        b"RIFF",
+        &(body.len() as u32).to_le_bytes()[..],
+        &body,
+        b"PRIVATE_TRAILER",
+    ]
+    .concat();
+    let res = strip_metadata(&dirty, Some("a.webp")).unwrap();
+    assert!(res.modified);
+    assert_eq!(res.data, clean);
+}
+
+fn sample_pdf() -> Document {
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let content = doc.add_object(Stream::new(
+        dictionary! {},
+        b"BT (PAGE TEXT) Tj ET".to_vec(),
+    ));
+    let comment = doc.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Text",
+        "Rect" => vec![0.into(), 0.into(), 9.into(), 9.into()],
+        "T" => Object::string_literal("PRIVATE_REVIEWER"),
+        "Contents" => Object::string_literal("visible comment"),
+    });
+    let field = doc.add_object(dictionary! {
+        "Subtype" => "Widget", "FT" => "Tx",
+        "Rect" => vec![0.into(), 0.into(), 9.into(), 9.into()],
+        "T" => Object::string_literal("form_field_name"),
+    });
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages_id, "Contents" => content,
+        "Annots" => vec![comment.into(), field.into()],
+        "PieceInfo" => dictionary! { "App" => Object::string_literal("PRIVATE_EDITOR") },
+    });
+    doc.objects.insert(
+        pages_id,
+        dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 }.into(),
+    );
+    let xmp = doc.add_object(Stream::new(
+        dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+        b"<x:xmpmeta>PRIVATE_XMP</x:xmpmeta>".to_vec(),
+    ));
+    let photo = doc.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Image", "Filter" => "DCTDecode" },
+        jpeg_with(&segment(0xE1, b"Exif\0\0PRIVATE_GPS"), b"PRIVATE_VIDEO"),
+    ));
+    let page_dict = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
+    page_dict.set(
+        "Resources",
+        dictionary! { "XObject" => dictionary! { "Im0" => photo } },
+    );
+    let catalog = doc.add_object(dictionary! {
+        "Type" => "Catalog", "Pages" => pages_id, "Metadata" => xmp,
+    });
+    let info = doc.add_object(dictionary! {
+        "Author" => Object::string_literal("PRIVATE_AUTHOR"),
+        "Producer" => Object::string_literal("PRIVATE_PRODUCER"),
+    });
+    doc.trailer.set("Root", catalog);
+    doc.trailer.set("Info", info);
+    doc
+}
+
+/// Reads every object back, so compressed ones are covered too.
+fn pdf_text(data: &[u8]) -> String {
+    let doc = Document::load_mem(data).expect("output must be a readable PDF");
+    let mut text = format!("{:?}", doc.trailer);
+    for object in doc.objects.values() {
+        text.push_str(&format!("{object:?}"));
+        if let Ok(stream) = object.as_stream() {
+            let plain = stream
+                .decompressed_content()
+                .unwrap_or_else(|_| stream.content.clone());
+            text.push_str(&String::from_utf8_lossy(&plain));
+        }
+    }
+    text
+}
+
+#[test]
+fn pdf_metadata_is_removed_even_from_compressed_objects() {
+    let mut classic = Vec::new();
+    sample_pdf().save_to(&mut classic).unwrap();
+    let mut modern = Vec::new();
+    sample_pdf().save_modern(&mut modern).unwrap();
+    assert!(
+        !contains(&modern, "PRIVATE_AUTHOR"),
+        "the test needs a file whose author is hidden from a byte search"
+    );
+
+    for source in [classic, modern] {
+        assert!(pdf_text(&source).contains("PRIVATE_AUTHOR"));
+        let res = strip_metadata(&source, Some("memo.pdf")).unwrap();
+        assert!(res.modified);
+        let text = pdf_text(&res.data);
+        assert!(!text.contains("PRIVATE"), "left behind: {text}");
+        for kept in ["PAGE TEXT", "visible comment", "form_field_name"] {
+            assert!(text.contains(kept), "lost page content: {kept}");
+        }
+    }
+}
+
+#[test]
+fn pdf_with_an_earlier_saved_version_is_rewritten() {
+    let mut source = Vec::new();
+    let mut doc = sample_pdf();
+    doc.trailer.remove(b"Info");
+    doc.save_to(&mut source).unwrap();
+    // An editor appended a new cross-reference section and left the old one in place.
+    let first = source.clone();
+    source.extend_from_slice(&first[first.len() - 60..]);
+    if let Ok(res) = strip_metadata(&source, Some("memo.pdf")) {
+        assert!(!matches!(res.status, StripStatus::NoMetadataFound { .. }));
+    }
+}
+
+#[test]
+fn pdf_that_cannot_be_cleaned_is_never_reported_as_clean() {
+    let mut signed = sample_pdf();
+    let signature = signed.add_object(dictionary! {
+        "Type" => "Sig", "ByteRange" => vec![0.into(), 1.into()],
+        "Contents" => Object::string_literal("sig"),
+    });
+    let root = signed.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    signed
+        .get_object_mut(root)
+        .unwrap()
+        .as_dict_mut()
+        .unwrap()
+        .set("Sig", signature);
+    let mut bytes = Vec::new();
+    signed.save_to(&mut bytes).unwrap();
+
+    for (source, word) in [
+        (bytes, "signed"),
+        (
+            b"%PDF-1.7 not really a document".to_vec(),
+            "could not be read",
+        ),
+    ] {
+        let res = strip_metadata(&source, Some("memo.pdf")).unwrap();
+        assert!(!res.modified);
+        assert_eq!(res.data, source);
+        let StripStatus::UnsupportedFormat { reason, .. } = res.status else {
+            panic!("must be reported as not cleaned");
+        };
+        assert!(reason.contains(word), "{reason}");
     }
 }

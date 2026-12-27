@@ -7,7 +7,7 @@ use tokio::sync::RwLock;
 
 use crate::error::ServerError;
 use crate::model::{
-    BlobRecord, MailboxMessageRecord, MailboxRecord, ReportRecord, TakedownRecord,
+    BlobRecord, MailboxMessageRecord, MailboxRecord, ReportRecord, TakedownRecord, Tombstone,
     TransparencyStats,
 };
 use crate::storage::Storage;
@@ -17,7 +17,7 @@ use ember_protocol::MAX_MAILBOX_MESSAGES;
 struct InnerMemoryStorage {
     blobs: HashMap<String, BlobRecord>,
     parts: HashMap<(String, u32), Vec<u8>>,
-    tombstones: HashMap<String, u64>,
+    tombstones: HashMap<String, Tombstone>,
     mailboxes: HashMap<String, MailboxRecord>,
     mailbox_messages: HashMap<String, Vec<MailboxMessageRecord>>,
     next_msg_id: HashMap<String, u64>,
@@ -94,9 +94,9 @@ impl Storage for MemoryStorage {
         Ok(inner.blobs.values().cloned().collect())
     }
 
-    async fn record_tombstone(&self, id: &str, expires_at: u64) -> Result<(), ServerError> {
+    async fn record_tombstone(&self, id: &str, tombstone: &Tombstone) -> Result<(), ServerError> {
         let mut inner = self.inner.write().await;
-        inner.tombstones.insert(id.to_string(), expires_at);
+        inner.tombstones.insert(id.to_string(), tombstone.clone());
         Ok(())
     }
 
@@ -105,10 +105,15 @@ impl Storage for MemoryStorage {
         Ok(inner.tombstones.contains_key(id))
     }
 
+    async fn get_tombstone(&self, id: &str) -> Result<Option<Tombstone>, ServerError> {
+        let inner = self.inner.read().await;
+        Ok(inner.tombstones.get(id).cloned())
+    }
+
     async fn sweep_tombstones(&self, now: u64) -> Result<usize, ServerError> {
         let mut inner = self.inner.write().await;
         let before = inner.tombstones.len();
-        inner.tombstones.retain(|_, &mut exp| exp > now);
+        inner.tombstones.retain(|_, t| t.expires_at > now);
         Ok(before - inner.tombstones.len())
     }
 

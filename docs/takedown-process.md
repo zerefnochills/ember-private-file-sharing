@@ -9,7 +9,7 @@ This document outlines the standard operating procedures for executing content t
 
 ## 1. Guiding Principles & Architecture
 
-Ember is designed around zero-knowledge end-to-end encrypted file drops and ephemeral threads.
+Ember is designed around end-to-end encrypted file drops and ephemeral threads.
 Under this architecture:
 1. **The Server Never Holds Plaintext:** The server only stores opaque ciphertext chunks, random 128-bit identifiers, and cryptographically hashed tokens.
 2. **Takedown Without Reading Content:** Operators do not need to (and cannot) decrypt stored drops. Deletion is executed strictly against target identifiers (`blob_id` or `mailbox_id`).
@@ -87,7 +87,7 @@ ember-admin takedown \
 ### Step 3: Technical Effects of Takedown
 When the endpoint `POST /v1/admin/takedown` is invoked:
 1. The server confirms the admin bearer token in constant time.
-2. All stored ciphertext parts (`part_0.bin`, `part_1.bin`, ...) and metadata records are permanently deleted from storage.
+2. All stored ciphertext parts (`part_0.bin`, `part_1.bin`, ...) and metadata records are deleted from the relay's storage. A short deletion record remains (see `privacy-and-logging.md`).
 3. For blobs, an immediate tombstone record is generated with a 1-hour minimum TTL (or matching remaining blob TTL) so any ongoing or subsequent client requests immediately receive HTTP 410 Gone.
 4. An immutable `TakedownRecord` is appended to the `.takedowns.jsonl` audit log.
 

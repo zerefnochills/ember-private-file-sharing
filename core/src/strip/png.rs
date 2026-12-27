@@ -29,6 +29,7 @@ pub fn strip_png(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberError
 
     let mut offset = 8;
     let mut modified = false;
+    let mut ended = false;
 
     while offset + 12 <= data.len() {
         let chunk_len = u32::from_be_bytes([
@@ -73,7 +74,14 @@ pub fn strip_png(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberError
                 removed_fields.push("Digital signature (dSIG)".to_string());
                 true
             }
-            _ => false,
+            // Only chunks that affect how the image looks, or that animate it.
+            b"IHDR" | b"PLTE" | b"IDAT" | b"IEND" | b"tRNS" | b"cHRM" | b"gAMA" | b"iCCP"
+            | b"sBIT" | b"sRGB" | b"cICP" | b"mDCV" | b"cLLI" | b"bKGD" | b"hIST" | b"pHYs"
+            | b"sPLT" | b"acTL" | b"fcTL" | b"fdAT" => false,
+            _ => {
+                removed_fields.push("Unknown application data".to_string());
+                true
+            }
         };
 
         if should_strip {
@@ -83,7 +91,22 @@ pub fn strip_png(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberError
         }
 
         offset += total_chunk_len;
+        if chunk_type == b"IEND" {
+            if offset < data.len() {
+                removed_fields.push("Data stored after the image".to_string());
+                modified = true;
+            }
+            ended = true;
+            break;
+        }
     }
+
+    if !ended {
+        return Err(EmberError::InvalidMetadata(
+            "Truncated PNG: missing end of image".to_string(),
+        ));
+    }
+    removed_fields.dedup();
 
     if !modified {
         return Ok((data.to_vec(), Vec::new(), false));

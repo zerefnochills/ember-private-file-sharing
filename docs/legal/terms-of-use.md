@@ -39,7 +39,7 @@ In compliance with Rule 3(1)(b) of the Information Technology (Intermediary Guid
 ## 4. User Responsibilities & Cryptographic Reality
 
 * **Key Custody:** Ember is an end-to-end encrypted relay. The decryption key is generated on your local device and resides entirely in the URL link fragment. We do not have access to your keys and cannot recover drops if you lose your link or passphrase.
-* **Ephemeral Storage Notice:** All drops automatically expire and are permanently deleted within twelve (12) hours or upon first view (if burn-after-view is selected). The Service is a transient transfer mechanism and **not** a long-term backup or storage platform.
+* **Ephemeral Storage Notice:** The relay deletes every drop within twelve (12) hours, or after it is opened if "open once" is selected. Deletion covers the relay's own storage only. The Service is a transient transfer mechanism and **not** a long-term backup or storage platform.
 * **Recipient Retention:** While Ember enforces burn-after-view and screenshot blocking (`FLAG_SECURE`) on standard clients, recipients retain physical control over their hardware and may save decrypted files or photograph screens with external devices.
 
 ---

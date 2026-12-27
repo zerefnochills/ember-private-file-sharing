@@ -1,144 +1,171 @@
 //! PDF metadata stripper.
 //!
-//! Strips document author, creator, producer, creation/modification dates, title, subject,
-//! and XMP metadata streams from PDF files.
-//! Preserves document byte offsets and xref tables intact by space-padding sanitized values.
+//! Parses the document instead of searching its bytes, because modern PDFs keep the author
+//! and dates inside compressed object streams where a byte search cannot see them. The file
+//! is written out again without the information dictionary, XMP packets, editor data, page
+//! thumbnails, comment authors, or objects left over from earlier saves.
+//!
+//! Text, images and attachments inside the pages are content, not metadata, and stay.
 
-use crate::error::EmberError;
+use lopdf::{Dictionary, Document, Object};
 
-const SENSITIVE_PDF_KEYS: &[&[u8]] = &[
-    b"/Author",
-    b"/Creator",
-    b"/Producer",
-    b"/CreationDate",
-    b"/ModDate",
-    b"/Title",
-    b"/Subject",
-    b"/Keywords",
-];
+use super::jpeg::strip_jpeg;
 
-/// Strips document metadata from a PDF file while preserving cross-reference integrity.
-pub fn strip_pdf(data: &[u8]) -> Result<(Vec<u8>, Vec<String>, bool), EmberError> {
-    if data.len() < 5 || !data.starts_with(b"%PDF-") {
-        return Err(EmberError::InvalidMetadata(
-            "Invalid PDF: missing '%PDF-' header".to_string(),
-        ));
-    }
-
-    let mut out = data.to_vec();
-    let mut removed_fields = Vec::new();
-    let mut modified = false;
-
-    // 1. Sanitize sensitive /Info dictionary keys: e.g. /Author (John Doe) or /Author <hex>
-    for &key in SENSITIVE_PDF_KEYS {
-        let key_str = std::str::from_utf8(key).unwrap_or("/Key");
-        let mut search_idx = 0;
-
-        while let Some(pos) = find_subsequence(&out[search_idx..], key) {
-            let key_offset = search_idx + pos;
-            let after_key = key_offset + key.len();
-
-            // Find value start: skip whitespace
-            let mut val_start = after_key;
-            while val_start < out.len()
-                && (out[val_start] == b' '
-                    || out[val_start] == b'\t'
-                    || out[val_start] == b'\r'
-                    || out[val_start] == b'\n')
-            {
-                val_start += 1;
-            }
-
-            if val_start < out.len() {
-                if out[val_start] == b'(' {
-                    // String literal value: (content with possible escaped parentheses)
-                    let mut depth = 1;
-                    let mut val_end = val_start + 1;
-                    let mut escaped = false;
-
-                    while val_end < out.len() && depth > 0 {
-                        let b = out[val_end];
-                        if escaped {
-                            escaped = false;
-                        } else if b == b'\\' {
-                            escaped = true;
-                        } else if b == b'(' {
-                            depth += 1;
-                        } else if b == b')' {
-                            depth -= 1;
-                        }
-                        val_end += 1;
-                    }
-
-                    if depth == 0 && val_end > val_start + 2 {
-                        // Clear content between '(' and ')' with spaces
-                        let content_len = (val_end - 1) - (val_start + 1);
-                        if content_len > 0 {
-                            for b in &mut out[val_start + 1..val_end - 1] {
-                                *b = b' ';
-                            }
-                            let field_desc = format!("PDF Info field: {key_str}");
-                            if !removed_fields.contains(&field_desc) {
-                                removed_fields.push(field_desc);
-                            }
-                            modified = true;
-                        }
-                    }
-                } else if out[val_start] == b'<'
-                    && val_start + 1 < out.len()
-                    && out[val_start + 1] != b'<'
-                {
-                    // Hex string literal: <4A6F686E>
-                    if let Some(end_hex) = out[val_start..].iter().position(|&b| b == b'>') {
-                        let hex_end = val_start + end_hex;
-                        for b in &mut out[val_start + 1..hex_end] {
-                            *b = b'0';
-                        }
-                        let field_desc = format!("PDF Info field (hex): {key_str}");
-                        if !removed_fields.contains(&field_desc) {
-                            removed_fields.push(field_desc);
-                        }
-                        modified = true;
-                    }
-                }
-            }
-
-            search_idx = after_key;
-        }
-    }
-
-    // 2. Sanitize XMP Metadata XML packets: between <x:xmpmeta and </x:xmpmeta>
-    let xmp_start_tag = b"<x:xmpmeta";
-    let xmp_end_tag = b"</x:xmpmeta>";
-
-    let mut search_idx = 0;
-    while let Some(start_pos) = find_subsequence(&out[search_idx..], xmp_start_tag) {
-        let abs_start = search_idx + start_pos;
-        if let Some(end_pos) = find_subsequence(&out[abs_start..], xmp_end_tag) {
-            let abs_end = abs_start + end_pos + xmp_end_tag.len();
-
-            // Space-pad everything inside the XMP tag
-            for b in &mut out[abs_start..abs_end] {
-                *b = b' ';
-            }
-
-            removed_fields.push("PDF XMP metadata stream packet".to_string());
-            modified = true;
-            search_idx = abs_end;
-        } else {
-            break;
-        }
-    }
-
-    if !modified {
-        return Ok((data.to_vec(), Vec::new(), false));
-    }
-
-    Ok((out, removed_fields, true))
+/// What happened to a PDF.
+pub enum PdfOutcome {
+    /// These fields were removed and the result was checked by reading it back.
+    Cleaned { data: Vec<u8>, removed: Vec<String> },
+    /// The document was read in full and held none of the fields above.
+    NothingFound,
+    /// The document was left as it was, for the stated reason.
+    LeftUnchanged { reason: &'static str },
 }
 
-fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
+const UNREADABLE: PdfOutcome = PdfOutcome::LeftUnchanged {
+    reason: "This PDF could not be read, so nothing was removed from it",
+};
+
+/// Removes document metadata from a PDF.
+pub fn strip_pdf(data: &[u8]) -> PdfOutcome {
+    let Ok(mut doc) = Document::load_mem(data) else {
+        return UNREADABLE;
+    };
+    if doc.is_encrypted() || doc.trailer.has(b"Encrypt") {
+        return PdfOutcome::LeftUnchanged {
+            reason: "This PDF is password protected, so nothing was removed from it",
+        };
+    }
+    if doc.objects.values().any(is_signature) {
+        return PdfOutcome::LeftUnchanged {
+            reason: "This PDF is digitally signed. Removing details would break the signature",
+        };
+    }
+    let pages = doc.get_pages().len();
+    if pages == 0 {
+        return UNREADABLE;
+    }
+
+    let mut removed = Vec::new();
+    let mut note = |field: &str| {
+        if !removed.iter().any(|f: &String| f == field) {
+            removed.push(field.to_string());
+        }
+    };
+
+    if !doc.prune_objects().is_empty() {
+        note("Unused objects from earlier versions");
+    }
+    if let Some(info) = doc.trailer.remove(b"Info") {
+        let id = info.as_reference().ok();
+        let dict = match &info {
+            Object::Dictionary(dict) => Some(dict),
+            _ => id.and_then(|id| doc.get_dictionary(id).ok()),
+        };
+        for (key, _) in dict.into_iter().flat_map(|dict| dict.iter()) {
+            note(&format!(
+                "PDF Info field: /{}",
+                String::from_utf8_lossy(key)
+            ));
+        }
+        if let Some(id) = id {
+            doc.objects.remove(&id);
+        }
+    }
+    // Links copies and versions of the same document to each other.
+    doc.trailer.remove(b"ID");
+
+    for object in doc.objects.values_mut() {
+        clean_object(object, &mut note);
+    }
+    // Drops what the removals above left without a reference.
+    doc.prune_objects();
+    if has_earlier_versions(data) {
+        note("Earlier saved versions");
+    }
+
+    if removed.is_empty() {
+        return PdfOutcome::NothingFound;
+    }
+
+    let mut out = Vec::with_capacity(data.len());
+    if doc.save_to(&mut out).is_err() {
+        return UNREADABLE;
+    }
+    // Never hand on a damaged document, or claim a removal that did not happen.
+    match Document::load_mem(&out) {
+        Ok(check) if check.get_pages().len() == pages && !check.trailer.has(b"Info") => {
+            PdfOutcome::Cleaned { data: out, removed }
+        }
+        _ => UNREADABLE,
+    }
+}
+
+fn is_signature(object: &Object) -> bool {
+    object
+        .as_dict()
+        .is_ok_and(|dict| dict.has(b"ByteRange") && dict.has(b"Contents"))
+}
+
+fn clean_object(object: &mut Object, note: &mut impl FnMut(&str)) {
+    match object {
+        Object::Dictionary(dict) => clean_dictionary(dict, note),
+        Object::Stream(stream) => {
+            // A photo placed in a PDF usually keeps its own EXIF, including the location.
+            let is_jpeg = matches!(
+                stream.dict.get(b"Filter").and_then(Object::as_name),
+                Ok(b"DCTDecode")
+            );
+            if is_jpeg {
+                if let Ok((clean, _, true)) = strip_jpeg(&stream.content) {
+                    stream.set_content(clean);
+                    note("Hidden details in embedded photos");
+                }
+            }
+            clean_dictionary(&mut stream.dict, note)
+        }
+        Object::Array(items) => {
+            for item in items {
+                clean_object(item, note);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn clean_dictionary(dict: &mut Dictionary, note: &mut impl FnMut(&str)) {
+    for (key, label) in [
+        (&b"Metadata"[..], "PDF XMP metadata stream packet"),
+        (b"PieceInfo", "Editor data (PieceInfo)"),
+        (b"LastModified", "Modification date"),
+        (b"Thumb", "Page thumbnails"),
+    ] {
+        if dict.remove(key).is_some() {
+            note(label);
+        }
+    }
+
+    // Comments and highlights name their author. In a form field /T is the field's own name.
+    let subtype = dict.get(b"Subtype").and_then(Object::as_name).ok();
+    let is_comment = dict.has(b"Rect") && subtype.is_some_and(|name| name != b"Widget");
+    if is_comment {
+        for key in [&b"T"[..], b"M", b"CreationDate", b"NM"] {
+            if dict.remove(key).is_some() {
+                note("Comment authors and dates");
+            }
+        }
+    }
+
+    for (_, value) in dict.iter_mut() {
+        clean_object(value, note);
+    }
+}
+
+/// Editors can append changes and leave the old version in the file.
+fn has_earlier_versions(data: &[u8]) -> bool {
+    let count = |needle: &[u8]| data.windows(needle.len()).filter(|w| *w == needle).count();
+    // A linearised file has a second table for fast web viewing, not for an older version.
+    let linearised = data[..data.len().min(1024)]
+        .windows(11)
+        .any(|w| w == b"/Linearized");
+    count(b"startxref") > if linearised { 2 } else { 1 }
 }

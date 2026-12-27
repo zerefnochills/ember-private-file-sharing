@@ -23,7 +23,7 @@ Because encryption and decryption occur entirely client-side:
 * **Plaintext Content:** We cannot read, view, or parse the contents of any file or text drop.
 * **File Names & Types:** File metadata is encrypted inside the ciphertext payload before reaching our servers.
 * **Decryption Keys:** Cryptographic keys and URL fragments (everything following `#` in a link) remain solely on the sender and recipient devices.
-* **Sent Drops List:** The Android app keeps a list of drops you sent, on your device only, so you can check them or take them back. It holds the relay address, drop ID, deletion token, expiry time and whether it was a file. It never holds the key, the content or a file name, and entries are removed after the drop expires.
+* **Transfer List:** The Android app keeps a list of drops you sent, on your device only, so you can check them or take them back. It holds the name you see in the list, the size, the relay address, drop ID, deletion token and expiry time. It never holds the key or the content, is excluded from backups, and entries are removed after the drop expires.
 * **Persistent Identifiers:** We do not collect device identifiers (IMEI, Android ID, MAC address, advertising ID) or link usage across sessions.
 
 ### 2.2 Ephemeral Data Processed During Relaying
@@ -37,15 +37,16 @@ When you upload or download an encrypted drop, our relay server temporarily proc
 To maintain service reliability and comply with applicable laws (including CERT-In Directions 2022):
 * **Log Fields:** Request method, route template (e.g. `/v1/blobs/{id}/parts/{n}` with specific resource IDs stripped), HTTP status code, request duration in milliseconds, coarse response size bucket (`<1KB`, `1KB-64KB`, `64KB-1MB`, `1MB-50MB`, `>50MB`), and client IP address.
 * **IP Address Handling:** IP addresses are recorded in server access logs strictly for rate limiting, DDoS defense, and mandatory rolling retention. In rate-limiting memory tables, IPv6 addresses are truncated to `/64` prefixes and stored in memory only.
-* **Zero Secret Invariant:** Our server logging pipeline enforces automated suppression ensuring no cryptographic keys, URL fragments, file names, or plaintexts can ever appear in server logs.
+* **What Logs Leave Out:** The relay is built not to log encryption keys, URL fragments, file names or plaintext, and automated tests check for this.
 
 ---
 
 ## 3. Data Retention and Deletion
 
-* **Drops:** Automatically and permanently deleted from server storage upon expiration (maximum 12 hours from upload) or immediately after successful download if "burn-after-view" is enabled. When a drop is deleted, tombstones are marked and storage blocks are unlinked.
+* **Drops:** Deleted from the relay's storage when they expire (at most 12 hours after upload), when the sender deletes them, or after they are opened if "open once" is set. This does not affect copies a recipient has saved.
+* **Deletion Records:** After a drop ends, the relay keeps its random ID, the time, and the reason (opened, expired, deleted by the sender, or removed by the operator) for up to one hour after the drop would have expired, and up to 12 hours for operator removals. Only the sender can read the reason.
 * **Mailbox Messages:** Automatically deleted upon thread closure or after 12 hours from creation.
-* **Abuse Reports:** When a user explicitly files an abuse report, the reporter's client provides the decrypted content and decryption key directly to our moderation review queue. Abuse reports are stored in an isolated, encrypted partition and are automatically purged after 30 days.
+* **Abuse Reports:** When a user explicitly files an abuse report, the reporter can choose to include the decrypted content and the decryption key, which then go directly to our moderation review queue. Abuse reports are stored in an isolated, encrypted partition and are automatically purged after 30 days.
 * **Operational Logs:** Server access logs are retained in India on a rolling 180-day retention schedule as required by CERT-In Directions, after which they are permanently overwritten or deleted.
 * **Takedown Audit Log:** Records of administrative takedown actions (timestamp, legal request reference, affected blob/mailbox ID, and operator ID) are maintained in an append-only audit log for 3 years to satisfy statutory compliance obligations.
 
@@ -76,7 +77,7 @@ Under the DPDP Act 2023 and applicable privacy laws, users have rights regarding
 We implement rigorous cryptographic and operational safeguards:
 * **End-to-End Cryptography:** Libsodium-compatible primitives (`dryoc`): XChaCha20-Poly1305 secretstream, Argon2id key wrapping, and session-level forward-secret transport.
 * **Memory Safety:** Rust codebase with `#![forbid(unsafe_code)]` in cryptographic and core protocol crates.
-* **Automated Stripping:** Before encryption the app removes embedded metadata (such as GPS position, camera and device details, and author fields) from supported formats: JPEG, PNG, WebP and PDF. Other formats, and files larger than 8 MiB on Android, are sent unchanged and the app says so before upload. Stripping is a convenience, not a guarantee that a file contains no identifying information.
+* **Automated Stripping:** Before encryption the app removes embedded metadata (such as GPS position, camera details, author fields and video stored behind a motion photo) from JPEG, PNG, WebP and PDF files. Signed, password-protected or unreadable PDFs, other formats, and files larger than 8 MiB on Android are sent unchanged, and the app says so before upload. This is a convenience, not a guarantee that a file contains no identifying information.
 * **No Third-Party Trackers:** Zero third-party SDKs, zero analytics trackers, and zero proprietary Google Play Services or Firebase components.
 
 ---
