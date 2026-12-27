@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ember.mobile.QrScanner
@@ -35,15 +38,22 @@ import com.ember.mobile.ui.FolderItem
 import com.ember.mobile.ui.HomeBar
 import com.ember.mobile.ui.ItemRow
 import com.ember.mobile.ui.LineField
+import com.ember.mobile.ui.Note
 import com.ember.mobile.ui.Notice
 import com.ember.mobile.ui.Page
 import com.ember.mobile.ui.QuietAction
+import com.ember.mobile.ui.QuietPair
+import com.ember.mobile.ui.ReceiveFolder
 import com.ember.mobile.ui.Rule
 import com.ember.mobile.ui.Thumb
 import com.ember.mobile.ui.Ticket
 import com.ember.mobile.ui.TransferFolder
+import com.ember.mobile.ui.folderInset
 
-/** [onAsk] is null in builds where asking for files is not ready. */
+/**
+ * Asking for files is the point of this screen. Opening a ticket someone sent comes second.
+ * [onAsk] is null in builds where asking is not ready; then opening takes the first place.
+ */
 @Composable
 fun ReceiveScreen(
     notice: Notice?,
@@ -55,23 +65,30 @@ fun ReceiveScreen(
 ) {
     val colors = EmberTheme.colors
     Page(bar = { HomeBar(onSettings) }, notice = notice, tabs = tabs) {
-        Display(stringResource(R.string.receive_title), Modifier.padding(top = 2.dp, bottom = 18.dp))
-        if (onAsk != null) {
-            Rule(colors.rule)
-            Text(stringResource(R.string.ask_title), Modifier.padding(top = 16.dp), style = EmberType.title)
-            Text(stringResource(R.string.ask_note), Modifier.padding(top = 6.dp, bottom = 16.dp), color = colors.inkSoft)
-            BlockButton(stringResource(R.string.action_ask), onAsk, icon = EmberIcons.Receive)
-            Spacer(Modifier.height(26.dp))
-        }
-        Rule(colors.rule)
-        Text(stringResource(R.string.open_title), Modifier.padding(top = 16.dp), style = EmberType.title)
-        Text(stringResource(R.string.open_note), Modifier.padding(top = 6.dp, bottom = 16.dp), color = colors.inkSoft)
-        BlockButton(
-            stringResource(R.string.action_scan), onScan,
-            style = if (onAsk == null) ButtonStyle.Ink else ButtonStyle.Outline, icon = EmberIcons.Scan,
-        )
+        Display(stringResource(R.string.receive_title), Modifier.padding(top = 4.dp))
+        ReceiveFolder(stringResource(R.string.receive_folder), Modifier.padding(horizontal = folderInset() / 2))
         Spacer(Modifier.height(10.dp))
-        BlockButton(stringResource(R.string.action_paste), onPaste, style = ButtonStyle.Outline, icon = EmberIcons.Link)
+        if (onAsk != null) {
+            BlockButton(stringResource(R.string.action_ask), onAsk, icon = EmberIcons.ArrowOut, iconAfter = true, large = true)
+            QuietPair(
+                { QuietAction(stringResource(R.string.action_scan), EmberIcons.Scan, onScan, it) },
+                { QuietAction(stringResource(R.string.action_paste), EmberIcons.Link, onPaste, it) },
+                Modifier.padding(top = 8.dp),
+            )
+            Rule(colors.rule, Modifier.padding(top = 10.dp, bottom = 20.dp))
+            Text(stringResource(R.string.ask_how), Modifier.padding(bottom = 6.dp).semantics { heading() }, style = EmberType.title)
+            for ((number, step) in listOf(R.string.ask_step_show, R.string.ask_step_compare, R.string.ask_step_arrive).withIndex()) {
+                Row(Modifier.padding(vertical = 11.dp)) {
+                    Fact("${number + 1}", Modifier.width(34.dp).padding(top = 1.dp), colors.accentText)
+                    Text(stringResource(step), style = EmberType.body)
+                }
+            }
+        } else {
+            BlockButton(stringResource(R.string.action_scan), onScan, icon = EmberIcons.Scan, large = true)
+            QuietAction(stringResource(R.string.action_paste), EmberIcons.Link, onPaste, Modifier.fillMaxWidth().padding(top = 8.dp))
+            Rule(colors.rule, Modifier.padding(top = 10.dp, bottom = 18.dp))
+            Note(stringResource(R.string.open_note))
+        }
     }
 }
 
@@ -91,12 +108,12 @@ fun RequestSetupScreen(
             BlockButton(stringResource(R.string.action_open_request), onOpen, style = ButtonStyle.Vermilion, icon = EmberIcons.ArrowOut, iconAfter = true, enabled = label.isNotBlank())
         },
     ) {
-        Display(stringResource(R.string.request_setup_title), Modifier.padding(bottom = 20.dp))
+        Display(stringResource(R.string.request_setup_title), Modifier.padding(top = 4.dp, bottom = 26.dp))
         LineField(label, onLabel, stringResource(R.string.field_request_label), hint = stringResource(R.string.field_request_hint))
-        Fact(stringResource(R.string.request_label_note), Modifier.padding(top = 8.dp, bottom = 20.dp))
+        Note(stringResource(R.string.request_label_note), Modifier.padding(top = 10.dp, bottom = 26.dp))
         Rule(colors.rule)
-        ExpiryRuler(stringResource(R.string.request_open_for), minutes, onMinutes, Modifier.padding(top = 16.dp))
-        Rule(colors.rule, Modifier.padding(top = 8.dp))
+        ExpiryRuler(stringResource(R.string.request_open_for), minutes, onMinutes, Modifier.padding(top = 20.dp))
+        Rule(colors.rule, Modifier.padding(top = 14.dp))
         RequestTerm(R.string.request_accepts, R.string.request_accepts_value)
         Rule()
         RequestTerm(R.string.request_control, R.string.request_control_value)
@@ -108,9 +125,9 @@ fun RequestSetupScreen(
 
 @Composable
 private fun RequestTerm(label: Int, value: Int) {
-    Row(Modifier.padding(vertical = 13.dp)) {
-        Text(stringResource(label), Modifier.weight(0.36f).padding(top = 2.dp), color = EmberTheme.colors.inkSoft, style = EmberType.fact)
-        Text(stringResource(value), Modifier.weight(0.64f), style = EmberType.body)
+    Row(Modifier.padding(vertical = 16.dp)) {
+        Text(stringResource(label), Modifier.weight(0.32f).padding(top = 3.dp), color = EmberTheme.colors.inkSoft, style = EmberType.label)
+        Text(stringResource(value), Modifier.weight(0.68f), style = EmberType.body)
     }
 }
 
@@ -146,7 +163,7 @@ fun RequestOpenScreen(
             body = {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     QrCode(code, stringResource(R.string.qr_request), Modifier.fillMaxWidth(0.86f))
-                    Text(stringResource(R.string.request_scan_note), Modifier.padding(top = 18.dp), style = EmberType.fact)
+                    Text(stringResource(R.string.request_scan_note), Modifier.padding(top = 18.dp), style = EmberType.note)
                 }
             },
         )
@@ -177,10 +194,10 @@ fun MatchCodeScreen(
         Rule(colors.rule)
         Text(code, Modifier.padding(vertical = 26.dp).semantics { contentDescription = spoken }, style = EmberType.code)
         Rule(colors.rule)
-        Text(offer, Modifier.padding(top = 18.dp), style = EmberType.item)
-        Row(Modifier.padding(top = 18.dp)) {
+        Text(offer, Modifier.padding(top = 22.dp), style = EmberType.item)
+        Row(Modifier.padding(top = 16.dp)) {
             EmberIcon(EmberIcons.Alert, null, Modifier.padding(end = 10.dp, top = 1.dp), 19.dp, colors.accentText)
-            Fact(stringResource(R.string.match_warning), color = colors.ink)
+            Note(stringResource(R.string.match_warning), color = colors.ink)
         }
     }
 }
@@ -206,12 +223,12 @@ fun ReceivedFolderScreen(
         TransferFolder(
             files.map { FolderItem(it.id, it.name, it.preview) },
             if (files.isEmpty()) stringResource(R.string.folder_empty) else pluralStringResource(R.plurals.folder_files, files.size, files.size),
-            Modifier.padding(start = 34.dp, end = 34.dp, top = 12.dp),
+            Modifier.padding(start = 34.dp, end = 34.dp, top = 14.dp).padding(horizontal = folderInset() / 2),
         )
-        Rule(colors.rule, Modifier.padding(top = 10.dp))
+        Rule(colors.rule, Modifier.padding(top = 16.dp))
         if (files.isEmpty()) {
             Text(stringResource(R.string.folder_waiting), Modifier.padding(top = 16.dp), style = EmberType.title)
-            Fact(stringResource(R.string.folder_waiting_note), Modifier.padding(top = 6.dp))
+            Note(stringResource(R.string.folder_waiting_note), Modifier.padding(top = 6.dp))
         }
         files.forEachIndexed { index, file ->
             if (index > 0) Rule(modifier = Modifier.padding(start = 73.dp))
@@ -221,7 +238,7 @@ fun ReceivedFolderScreen(
         }
         if (files.isNotEmpty()) {
             Rule(modifier = Modifier.padding(top = 6.dp))
-            Fact(stringResource(R.string.folder_note), Modifier.padding(top = 10.dp))
+            Note(stringResource(R.string.folder_note), Modifier.padding(top = 10.dp))
         }
     }
 }
@@ -264,7 +281,7 @@ fun LinkScreen(
         }
         if (blocked) {
             Rule(colors.rule, Modifier.padding(top = 22.dp))
-            ItemRow(stringResource(R.string.blocked_title), stringResource(R.string.blocked_note), leading = { EmberIcon(EmberIcons.Block, null) }) {
+            ItemRow(stringResource(R.string.blocked_title), null, note = stringResource(R.string.blocked_note), leading = { EmberIcon(EmberIcons.Block, null) }) {
                 QuietAction(stringResource(R.string.action_unblock), EmberIcons.Check, onUnblock)
             }
         }
@@ -313,7 +330,7 @@ fun FoundScreen(
                 }
             },
         )
-        Fact(stringResource(if (opensOnce) R.string.found_once_note else R.string.found_many_note), Modifier.padding(top = 26.dp), EmberTheme.colors.ink)
+        Note(stringResource(if (opensOnce) R.string.found_once_note else R.string.found_many_note), Modifier.padding(top = 26.dp), EmberTheme.colors.ink)
         ReportActions(!busy, onReport, onBlock)
     }
 }
@@ -355,11 +372,11 @@ fun OpenedScreen(
             SelectionContainer { Text(message, Modifier.padding(vertical = 18.dp), style = EmberType.item.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, lineHeight = EmberType.title.lineHeight * 1.12f)) }
             Rule(colors.rule)
         } else if (file != null) {
-            TransferFolder(listOf(FolderItem(file.id, file.name, file.preview)), pluralStringResource(R.plurals.folder_files, 1, 1), Modifier.padding(horizontal = 34.dp))
-            Rule(colors.rule, Modifier.padding(top = 10.dp))
+            TransferFolder(listOf(FolderItem(file.id, file.name, file.preview)), pluralStringResource(R.plurals.folder_files, 1, 1), Modifier.padding(horizontal = 34.dp + folderInset() / 2))
+            Rule(colors.rule, Modifier.padding(top = 16.dp))
             ItemRow(file.name, file.size, leading = { Thumb(file.name, file.preview) })
         }
-        Fact(stringResource(if (opensOnce) R.string.opened_once_note else R.string.opened_many_note), Modifier.padding(top = 14.dp))
+        Note(stringResource(if (opensOnce) R.string.opened_once_note else R.string.opened_many_note), Modifier.padding(top = 14.dp))
         ReportActions(!busy, onReport, onBlock)
     }
 }

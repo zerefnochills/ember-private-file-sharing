@@ -25,6 +25,8 @@ import com.ember.mobile.ui.DarkColors
 import com.ember.mobile.ui.EmberTheme
 import com.ember.mobile.ui.ExpiryRuler
 import com.ember.mobile.ui.LightColors
+import com.ember.mobile.ui.screens.Preparation
+import com.ember.mobile.ui.screens.PrepareScreen
 import com.ember.mobile.ui.screens.ReceiptScreen
 import com.ember.mobile.ui.screens.UiTransfer
 import org.junit.Assert.assertEquals
@@ -147,6 +149,24 @@ class ScreensTest {
         compose.runOnIdle { assertEquals("never beyond 12 hours", MAX_DROP_MINUTES, minutes) }
         ruler.performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
         compose.runOnIdle { assertEquals(150, minutes) }
+    }
+
+    @Test
+    fun aCoverStartsWhereTheFingerWentDown() {
+        var used: Preparation? = null
+        val card = com.ember.mobile.demo.DemoData(app).specimenPicture
+        compose.setContent { EmberTheme { PrepareScreen(card, Preparation(), "today", null, {}) { used = it } } }
+        compose.onNodeWithContentDescription(app.getString(R.string.picture_copy)).performTouchInput {
+            down(Offset(width * 0.30f, height * 0.40f))
+            for (i in 1..20) moveTo(Offset(width * (0.30f + 0.4f * i / 20), height * (0.40f + 0.1f * i / 20)))
+            up()
+        }
+        node(R.string.action_use_copy).performClick()
+        val cover = used!!.covers.single()
+        assertEquals("nothing left of the finger may stay readable", 0.30f, cover.left, 0.004f)
+        assertEquals(0.40f, cover.top, 0.004f)
+        assertEquals(0.70f, cover.right, 0.004f)
+        assertEquals(0.50f, cover.bottom, 0.004f)
     }
 
     @Test

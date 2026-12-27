@@ -3,7 +3,7 @@ package com.ember.mobile.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val NOTCH = 7.dp
@@ -98,23 +100,26 @@ private fun Path.ragged(from: Float, to: Float, y: Float, amount: Float) {
 fun Ticket(torn: Boolean, modifier: Modifier = Modifier, onPaper: Boolean = false, stub: @Composable () -> Unit, body: @Composable () -> Unit) {
     val colors = EmberTheme.colors
     val haptics = LocalHapticFeedback.current
-    val apart = remember { Animatable(if (torn) 1f else 0f) }
+    // Paper tears from one side: the stub first turns about its far corner, then comes free.
+    val turn = remember { Animatable(if (torn) 1f else 0f) }
+    val free = remember { Animatable(if (torn) 1f else 0f) }
     LaunchedEffect(torn) {
-        if (torn && apart.value == 0f) {
+        if (torn && turn.value == 0f) {
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            launch {
+                turn.animateTo(0.16f, tween(170, easing = LinearOutSlowInEasing))
+                turn.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+            }
+            delay(400)
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            // Paper holds, gives at one side, then lets go.
-            apart.animateTo(1f, keyframes {
-                durationMillis = 620
-                0f at 0
-                0.06f at 130 using LinearOutSlowInEasing
-                0.10f at 220 using FastOutSlowInEasing
-                1f at 620
-            })
+            free.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 210f))
         } else if (!torn) {
-            apart.snapTo(0f)
+            turn.snapTo(0f)
+            free.snapTo(0f)
         }
     }
-    val pull = apart.value
+    val swing = turn.value
+    val away = free.value
     val fill = if (onPaper && !colors.isDark) colors.raised else colors.ticket
     val edge = if (onPaper && !colors.isDark) colors.rule.copy(alpha = 0.75f) else null
     CompositionLocalProvider(LocalContentColor provides colors.ticketInk) {
@@ -122,24 +127,24 @@ fun Ticket(torn: Boolean, modifier: Modifier = Modifier, onPaper: Boolean = fals
             Box(
                 Modifier.fillMaxWidth()
                     .graphicsLayer {
-                        transformOrigin = TransformOrigin(0.96f, 1f)
-                        rotationZ = pull * 3.4f
-                        translationY = -pull * 12.dp.toPx()
-                        translationX = pull * 5.dp.toPx()
+                        transformOrigin = TransformOrigin(0.97f, 1f)
+                        rotationZ = swing * 3.4f
+                        translationY = -away * 11.dp.toPx()
+                        translationX = away * 5.dp.toPx()
                     }
-                    .paper(StubShape(pull > 0f), fill, edge, pull == 0f)
+                    .paper(StubShape(swing > 0f), fill, edge, swing == 0f)
                     .padding(horizontal = 20.dp, vertical = 18.dp),
             ) { stub() }
             Box(
                 Modifier.fillMaxWidth()
                     .graphicsLayer {
                         transformOrigin = TransformOrigin(0.5f, 0f)
-                        rotationZ = -pull * 0.8f
-                        translationY = pull * 8.dp.toPx()
+                        rotationZ = -away * 0.8f
+                        translationY = away * 8.dp.toPx()
                     }
-                    .paper(BodyShape(pull > 0f), fill, edge, false)
+                    .paper(BodyShape(swing > 0f), fill, edge, false)
                     .drawBehind {
-                        if (pull > 0f) return@drawBehind
+                        if (swing > 0f) return@drawBehind
                         val inset = 12.dp.toPx()
                         drawLine(
                             colors.ticketInk.copy(alpha = 0.55f), Offset(inset, 0f), Offset(size.width - inset, 0f), 1.2.dp.toPx(),
@@ -171,14 +176,17 @@ fun Printer(alreadyPrinted: Boolean, onPrinted: () -> Unit, modifier: Modifier =
     val fed = remember { Animatable(if (alreadyPrinted) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (alreadyPrinted) return@LaunchedEffect
-        for (stop in listOf(0.24f, 0.52f, 0.78f, 1f)) {
+        // Line by line, quicker as it runs, then the last push clears the slot.
+        for ((stop, time) in listOf(0.16f to 150, 0.33f to 130, 0.50f to 115, 0.66f to 105, 0.81f to 100)) {
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-            fed.animateTo(stop, tween(210, delayMillis = 45, easing = LinearOutSlowInEasing))
+            fed.animateTo(stop, tween(time, delayMillis = 26, easing = LinearOutSlowInEasing))
         }
+        fed.animateTo(1f, tween(300, delayMillis = 40, easing = LinearOutSlowInEasing))
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         onPrinted()
     }
     Column(modifier) {
-        Box(Modifier.fillMaxWidth().height(5.dp).background(EmberTheme.colors.onSignal))
+        Box(Modifier.fillMaxWidth().height(6.dp).background(EmberTheme.colors.onSignal))
         Box(
             Modifier.fillMaxWidth().then(if (fed.value < 1f) Modifier.clipToBounds() else Modifier)
                 .layout { measurable, constraints ->

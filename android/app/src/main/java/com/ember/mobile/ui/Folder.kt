@@ -13,44 +13,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.sp
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.oned.Code128Writer
+import androidx.core.content.res.ResourcesCompat
+import com.ember.mobile.R
+import kotlinx.coroutines.delay
 
 /** A file as the folder shows it. [preview] is a small local picture, or null for a plain sheet. */
 data class FolderItem(val id: String, val name: String, val preview: ImageBitmap? = null)
 
-// Everything is drawn on the 415 by 406 grid measured from the approved design.
-private const val GRID_W = 415f
-private const val GRID_H = 406f
-
 /** Where a sheet rests: centre, width, height and angle. Later files sit further back. */
-private class Slot(val x: Float, val y: Float, val w: Float, val h: Float, val angle: Float)
+internal class Slot(val x: Float, val y: Float, val w: Float, val h: Float, val angle: Float)
 
 private val slots = listOf(
     Slot(138f, 206f, 216f, 290f, -8.5f),
@@ -58,187 +46,202 @@ private val slots = listOf(
     Slot(284f, 152f, 216f, 290f, 5f),
 )
 
-private val pocket = Path().apply {
-    moveTo(0f, 205f)
-    quadraticTo(0f, 195f, 10f, 195f)
-    lineTo(300f, 203f)
-    cubicTo(330f, 204f, 322f, 170f, 350f, 170f)
-    lineTo(401f, 170f)
-    quadraticTo(415f, 170f, 415f, 184f)
-    lineTo(415f, 392f)
-    quadraticTo(415f, 406f, 401f, 406f)
-    lineTo(14f, 406f)
-    quadraticTo(0f, 406f, 0f, 392f)
-    close()
-}
-
-private val back = Path().apply {
-    moveTo(0f, 392f)
-    lineTo(0f, 160f)
-    quadraticTo(0f, 153f, 7f, 153f)
-    lineTo(16f, 153f)
-    quadraticTo(22f, 153f, 23f, 160f)
-    lineTo(27f, 182f)
-    lineTo(396f, 182f)
-    lineTo(410f, 392f)
-    close()
-}
-
-private val seam = Path().apply {
-    moveTo(11f, 208f)
-    lineTo(300f, 215f)
-    cubicTo(338f, 216f, 332f, 192f, 356f, 192f)
-    lineTo(404f, 192f)
-    lineTo(404f, 388f)
-    quadraticTo(404f, 395f, 397f, 395f)
-    lineTo(18f, 395f)
-    quadraticTo(11f, 395f, 11f, 388f)
-    close()
-}
-
 /**
- * The translucent folder. Files slide in one after another and show through the front as
- * soft shapes. The code on the front is the number of files inside, as text and as a
- * real barcode.
+ * The translucent folder. Files slide in one after another, press the front out a little as
+ * they land, and lift out again when they are removed. The code on the front is the number
+ * of files inside, as text and as a real barcode.
+ *
+ * The plastic is drawn once into bitmaps by [FolderPlastic]. A frame is then a few bitmap
+ * copies, with no blur, blend mode or layer, so it stays cheap on slow phones.
  */
 @Composable
 fun TransferFolder(items: List<FolderItem>, description: String, modifier: Modifier = Modifier) {
+    val dark = EmberTheme.colors.isDark
+    val context = LocalContext.current
+    remember { ResourcesCompat.getFont(context, R.font.mono_regular)?.also { FolderPlastic.mono = it } }
     val visible = items.take(slots.size)
-    val sheets = visible.mapIndexed { index, item ->
+    // Sheets on their way out stay here until they have left.
+    val held = remember { mutableStateListOf<FolderItem>() }
+    LaunchedEffect(visible) {
+        held.removeAll { old -> visible.any { it.id == old.id } }
+        held.addAll(visible)
+    }
+    val drawn = visible + held.filter { old -> visible.none { it.id == old.id } }
+    val sheets = drawn.map { item ->
         key(item.id) {
+            val inside = visible.any { it.id == item.id }
             val drop = remember { Animatable(0f) }
-            LaunchedEffect(Unit) {
-                drop.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow, visibilityThreshold = 0.001f))
+            LaunchedEffect(inside) {
+                if (inside) {
+                    drop.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 190f, visibilityThreshold = 0.0005f))
+                } else {
+                    drop.animateTo(0f, tween(240))
+                    held.removeAll { it.id == item.id }
+                }
             }
-            Sheet(remember(item.preview, item.name) { SheetArt.of(item) }, slots[index], drop.value)
+            val slot = remember(inside) { mutableSlot(visible.indexOfFirst { it.id == item.id }) }
+            val place = visible.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }?.also { slot[0] = it } ?: slot[0]
+            Sheet(remember(item.preview, item.name) { SheetArt.of(item) }, slots[place.coerceIn(slots.indices)], drop.value)
         }
     }
-    val label = "EMB\u2014%02d".format(items.size.coerceAtMost(99))
-    val bars = remember(items.size) { barcode("EMB-%02d".format(items.size.coerceAtMost(99))) }
-    val measurer = rememberTextMeasurer()
-    val shadow = if (EmberTheme.colors.isDark) 0.5f else 0.16f
-    // The front gives a little when something lands in it.
-    val settle = remember { Animatable(0f) }
+    val bulge = remember { Animatable(0f) }
     LaunchedEffect(items.size) {
-        if (items.isNotEmpty()) {
-            settle.snapTo(1f)
-            settle.animateTo(0f, tween(420))
-        }
+        if (items.isEmpty()) return@LaunchedEffect
+        delay(170)
+        bulge.animateTo(1f, tween(110))
+        bulge.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 260f))
     }
     // With nothing inside, the folder closes up instead of leaving a hole above it.
     val open by animateFloatAsState(if (items.isEmpty()) 0f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "open")
     val top = 140f * (1f - open)
 
     Canvas(
-        modifier.fillMaxWidth().aspectRatio(GRID_W / (GRID_H + 22f - top))
-            .semantics { contentDescription = description },
+        modifier.fillMaxWidth().aspectRatio(FolderPlastic.WIDTH / (FolderPlastic.HEIGHT + 26f - top)).semantics { contentDescription = description },
     ) {
-        val unit = size.width / GRID_W
+        val unit = size.width / FolderPlastic.WIDTH
+        val plastic = FolderPlastic.at(unit)
         scale(unit, unit, Offset.Zero) {
             withTransform({ translate(0f, -top) }) {
-                withTransform({ scale(1f, 0.085f, Offset(207f, 407f)) }) {
-                    drawCircle(
-                        Brush.radialGradient(0.55f to Color.Black.copy(alpha = shadow), 1f to Color.Transparent, center = Offset(207f, 407f), radius = 222f),
-                        222f, Offset(207f, 407f),
-                    )
-                }
-                drawPath(back, Color(0xFFD93A10))
-                sheets.asReversed().forEach { drawSheet(it) }
-                withTransform({ scale(1f, 1f + settle.value * 0.012f, Offset(207f, 406f)) }) {
-                    drawPocket(sheets, bars)
-                    val text = measurer.measure(label, EmberType.fact.copy(fontSize = (15f / density / fontScale).sp, lineHeight = (18f / density / fontScale).sp, letterSpacing = 0.sp, color = INK))
-                    drawText(text, topLeft = Offset(94f, 364f))
+                layer(plastic.shadow(dark))
+                layer(plastic.back)
+                sheets.asReversed().forEach { sheet(it.art, it.slot, it.progress) }
+                // Pressed from inside, the front comes slightly towards the viewer.
+                withTransform({ scale(1f + bulge.value * 0.004f, 1f + bulge.value * 0.016f, Offset(207f, 406f)) }) {
+                    layer(plastic.front)
+                    plastic.inPocket(this) {
+                        sheets.asReversed().forEach { frosted(it.art, it.slot, it.progress) }
+                    }
+                    layer(plastic.gloss)
+                    layer(plastic.label(items.size))
                 }
             }
         }
     }
 }
 
-private val INK = Color(0xFF1A0A05)
+private fun mutableSlot(index: Int) = intArrayOf(index)
 
-private class Sheet(val art: SheetArt, val slot: Slot, val progress: Float)
+internal class Sheet(val art: SheetArt, val slot: Slot, val progress: Float)
 
-/** A sheet's picture and a very small, blurred copy. Scaling that copy up looks like frosted plastic. */
-private class SheetArt(val sharp: ImageBitmap, val soft: ImageBitmap) {
-    companion object {
-        fun of(item: FolderItem): SheetArt {
-            val sharp = item.preview?.let(::printed) ?: document(item.name)
-            return SheetArt(sharp.asImageBitmap(), blurred(sharp).asImageBitmap())
-        }
-    }
-}
+/** Draws a layer that was rendered for the whole grid. */
+internal fun DrawScope.layer(layer: Plastic.Layer) = picture(layer.image, layer.area, FilterQuality.Low)
 
-private fun DrawScope.atSlot(sheet: Sheet, block: DrawScope.(Rect) -> Unit) {
-    val slot = sheet.slot
-    val away = 1f - sheet.progress
+private fun DrawScope.atSlot(slot: Slot, progress: Float, block: DrawScope.(Rect) -> Unit) {
     withTransform({
-        translate(slot.x, slot.y - away * 330f)
-        rotate(slot.angle * (0.35f + 0.65f * sheet.progress), Offset.Zero)
+        translate(slot.x, slot.y - (1f - progress) * 185f)
+        // A falling sheet is almost straight. It leans to its resting angle as it lands.
+        rotate(slot.angle * (0.3f + 0.7f * progress), Offset.Zero)
     }) { block(Rect(-slot.w / 2, -slot.h / 2, slot.w / 2, slot.h / 2)) }
 }
 
-private fun DrawScope.drawSheet(sheet: Sheet) {
-    if (sheet.progress <= 0f) return
-    atSlot(sheet) { box ->
-        for (i in 1..4) {
-            drawRect(Color.Black.copy(alpha = 0.035f), Offset(box.left - i, box.top - i / 2f), Size(box.width + 2 * i, box.height + 2 * i))
-        }
-        picture(sheet.art.sharp, box, 1f, BlendMode.SrcOver, FilterQuality.High)
+internal fun DrawScope.sheet(art: SheetArt, slot: Slot, progress: Float) {
+    if (progress <= 0f) return
+    atSlot(slot, progress) { box ->
+        // The shadow falls to the lower right, on the sheet behind.
+        val alpha = appearing(progress)
+        picture(SheetArt.shadow, Rect(box.left - 9f, box.top - 6f, box.right + 13f, box.bottom + 16f), FilterQuality.Low, alpha)
+        val clear = SheetArt.CLEAR * box.width / (art.sharp.width - 2 * SheetArt.CLEAR)
+        picture(art.sharp, box.inflate(clear), FilterQuality.High, alpha)
     }
 }
 
-private fun DrawScope.picture(image: ImageBitmap, box: Rect, alpha: Float, blend: BlendMode, quality: FilterQuality) {
+internal fun DrawScope.frosted(art: SheetArt, slot: Slot, progress: Float) {
+    if (progress <= 0f) return
+    atSlot(slot, progress) { box -> picture(art.frost, box, FilterQuality.Low, appearing(progress)) }
+}
+
+/** A sheet comes into view in the first part of its fall, before it could touch the bar above. */
+private fun appearing(progress: Float) = (progress * 2.6f).coerceIn(0f, 1f)
+
+internal fun DrawScope.picture(image: ImageBitmap, box: Rect, quality: FilterQuality, alpha: Float = 1f) {
     // Scaled as a transform, because whole-pixel sizes are too coarse on this grid.
     withTransform({
         translate(box.left, box.top)
         scale(box.width / image.width, box.height / image.height, Offset.Zero)
     }) {
-        drawImage(
-            image, IntOffset.Zero, IntSize(image.width, image.height), IntOffset.Zero, IntSize(image.width, image.height),
-            alpha = alpha, blendMode = blend, filterQuality = quality,
-        )
+        val size = IntSize(image.width, image.height)
+        drawImage(image, IntOffset.Zero, size, IntOffset.Zero, size, alpha = alpha, filterQuality = quality)
     }
 }
 
-private fun DrawScope.drawPocket(sheets: List<Sheet>, bars: BooleanArray) {
-    drawPath(pocket, Color(0xFFF4471A))
-    clipPath(pocket) {
-        sheets.asReversed().forEach { sheet ->
-            atSlot(sheet) { box ->
-                // The part that touches the front reads as slightly lighter plastic with a dark image.
-                drawRect(Color.White.copy(alpha = 0.10f), box.topLeft, box.size)
-                picture(sheet.art.soft, box, 0.62f, BlendMode.Multiply, FilterQuality.High)
+/** A sheet as it looks in the open, and as it looks through the plastic. */
+internal class SheetArt(val sharp: ImageBitmap, val frost: ImageBitmap) {
+    companion object {
+        fun of(item: FolderItem): SheetArt = of(item.preview?.let(::printed) ?: document(item.name))
+
+        fun of(sharp: Bitmap) = SheetArt(withClearEdge(sharp).asImageBitmap(), frost(sharp).asImageBitmap())
+
+        /** A turned bitmap has stepped edges. With a clear border, the edge is smoothed like the rest. */
+        private fun withClearEdge(sharp: Bitmap): Bitmap {
+            val out = Bitmap.createBitmap(sharp.width + 2 * CLEAR, sharp.height + 2 * CLEAR, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(out).drawBitmap(sharp, CLEAR.toFloat(), CLEAR.toFloat(), null)
+            return out
+        }
+
+        const val CLEAR = 2
+
+        /** A soft shadow for any sheet, stretched to fit. */
+        val shadow: ImageBitmap by lazy {
+            val w = 48
+            val h = 64
+            val edge = 4.5f
+            val pixels = IntArray(w * h) { i ->
+                val x = i % w + 0.5f
+                val y = i / w + 0.5f
+                val inside = minOf(minOf(x, w - x) / edge, minOf(y, h - y) / edge).coerceIn(0f, 1f)
+                (0.30f * inside * inside * 255).toInt() shl 24
+            }
+            Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+    }
+}
+
+private val THROUGH_DARK = 0xFF8A2208.toInt()
+private val THROUGH_MID = 0xFFD93A0E.toInt()
+private val THROUGH_LIGHT = 0xFFFF5524.toInt()
+
+/**
+ * What orange plastic does to a sheet: brightness becomes a depth of orange, and detail gets
+ * softer towards the bottom, where the sheet lies further from the front.
+ */
+private fun frost(source: Bitmap): Bitmap {
+    val w = 135
+    val h = 180
+    val small = Bitmap.createScaledBitmap(source, w, h, true)
+    val argb = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+    val sharp = FloatArray(w * h) { i -> argb[i].let { ((it shr 16 and 255) * 3 + (it shr 8 and 255) * 6 + (it and 255)) / 2550f } }
+    val near = blur(sharp, w, h, 1)
+    val far = blur(blur(near, w, h, 3), w, h, 3)
+    val out = IntArray(w * h) { i ->
+        val x = i % w
+        val y = i / w
+        val depth = ((y - h * 0.38f) / (h * 0.55f)).coerceIn(0f, 1f)
+        val light = near[i] + (far[i] - near[i]) * depth
+        val edge = minOf(x + 1, w - x, y + 1, h - y)
+        val cover = (0.86f - 0.16f * depth) * (edge / 3f).coerceAtMost(1f)
+        val tint = if (light < 0.5f) mix(THROUGH_DARK, THROUGH_MID, light * 2) else mix(THROUGH_MID, THROUGH_LIGHT, light * 2 - 1)
+        (cover * 255).toInt() shl 24 or (tint and 0xFFFFFF)
+    }
+    return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+}
+
+private fun mix(a: Int, b: Int, t: Float): Int {
+    fun part(shift: Int) = ((a shr shift and 255) + ((b shr shift and 255) - (a shr shift and 255)) * t).toInt() shl shift
+    return part(16) or part(8) or part(0)
+}
+
+/** A box blur, once across and once down. */
+private fun blur(source: FloatArray, w: Int, h: Int, radius: Int): FloatArray {
+    fun pass(from: FloatArray, length: Int, lines: Int, step: Int, jump: Int) = FloatArray(from.size).also { to ->
+        for (line in 0 until lines) {
+            for (at in 0 until length) {
+                var sum = 0f
+                for (d in -radius..radius) sum += from[line * jump + (at + d).coerceIn(0, length - 1) * step]
+                to[line * jump + at * step] = sum / (radius * 2 + 1)
             }
         }
-        // Light falls from the upper left; the lower edge is thicker and darker.
-        drawRect(
-            Brush.linearGradient(
-                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Black.copy(alpha = 0.07f)),
-                Offset(0f, 170f), Offset(415f, 406f),
-            ),
-            Offset(0f, 160f), Size(GRID_W, 250f),
-        )
-        // The welded spine.
-        drawRect(Color(0xFFDB3C10).copy(alpha = 0.75f), Offset(0f, 195f), Size(11f, 211f))
-        var y = 199f
-        while (y < 402f) {
-            drawLine(Color.White.copy(alpha = 0.16f), Offset(1.5f, y), Offset(9.5f, y), 0.7f)
-            y += 2.6f
-        }
-        drawPath(seam, Color(0xFFFF9C7C).copy(alpha = 0.75f), style = Stroke(1.1f))
     }
-    drawPath(pocket, Color(0xFFFF8A63).copy(alpha = 0.65f), style = Stroke(1.2f))
-    drawLine(Color(0xFFB92E08).copy(alpha = 0.8f), Offset(12f, 405.4f), Offset(403f, 405.4f), 1.4f)
-
-    val width = 54f / bars.size
-    bars.forEachIndexed { index, on ->
-        if (on) drawRect(INK, Offset(30f + index * width, 356f), Size(width + 0.05f, 24f))
-    }
-}
-
-private fun barcode(text: String): BooleanArray {
-    val matrix = Code128Writer().encode(text, BarcodeFormat.CODE_128, 0, 1)
-    return BooleanArray(matrix.width) { matrix[it, 0] }
+    return pass(pass(source, w, h, 1, w), h, w, w, 1)
 }
 
 /** A photo with the white border of a print. */
@@ -278,33 +281,4 @@ internal fun document(name: String): Bitmap {
         line++
     }
     return out
-}
-
-private fun blurred(source: Bitmap): Bitmap {
-    val w = 54
-    val h = 72
-    val small = Bitmap.createScaledBitmap(source, w, h, true)
-    var from = IntArray(w * h)
-    small.getPixels(from, 0, w, 0, 0, w, h)
-    repeat(2) {
-        val to = IntArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) {
-            var sum = 0
-            var count = 0
-            for (dy in -1..1) for (dx in -1..1) {
-                val px = x + dx
-                val py = y + dy
-                if (px in 0 until w && py in 0 until h) {
-                    // Only brightness matters under orange plastic.
-                    val c = from[py * w + px]
-                    sum += ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10
-                    count++
-                }
-            }
-            val v = sum / count
-            to[y * w + x] = 0xFF000000.toInt() or (v shl 16) or (v shl 8) or v
-        }
-        from = to
-    }
-    return Bitmap.createBitmap(from, w, h, Bitmap.Config.ARGB_8888)
 }

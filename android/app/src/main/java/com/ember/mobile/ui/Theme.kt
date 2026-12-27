@@ -35,6 +35,10 @@ import com.ember.mobile.R
 data class EmberColors(
     val paper: Color,
     val raised: Color,
+    /** Slightly apart from the page: the tab bar, fields, and slips in a list. */
+    val surface: Color,
+    /** The lit upper edge of a surface. Only dark surfaces need one. */
+    val edge: Color,
     val ink: Color,
     val inkSoft: Color,
     val rule: Color,
@@ -57,8 +61,10 @@ data class EmberColors(
 val LightColors = EmberColors(
     paper = Color(0xFFF7F6F2),
     raised = Color(0xFFFFFFFF),
+    surface = Color(0xFFFDFCFA),
+    edge = Color(0xFFDCDAD4),
     ink = Color(0xFF0D0D0D),
-    inkSoft = Color(0xFF5E5C57),
+    inkSoft = Color(0xFF55534E),
     rule = Color(0xFF8E8C87),
     hairline = Color(0xFFD3D1CB),
     vermilion = Color(0xFFFD470E),
@@ -76,9 +82,11 @@ val LightColors = EmberColors(
 
 val DarkColors = EmberColors(
     paper = Color(0xFF121211),
-    raised = Color(0xFF1D1D1B),
+    raised = Color(0xFF242421),
+    surface = Color(0xFF1B1B19),
+    edge = Color(0xFF33322E),
     ink = Color(0xFFF2F0EA),
-    inkSoft = Color(0xFFA9A69E),
+    inkSoft = Color(0xFFB9B6AD),
     rule = Color(0xFF6B6963),
     hairline = Color(0xFF353431),
     vermilion = Color(0xFFFD5420),
@@ -122,11 +130,15 @@ object EmberType {
     val title = grotesk(20, 25, FontWeight.Bold, -0.008)
     val item = grotesk(18, 23, FontWeight.SemiBold, -0.004)
     val button = grotesk(19, 24, FontWeight.Medium, -0.002)
-    val body = grotesk(17, 24, FontWeight.Medium, 0.0)
+    val body = grotesk(17, 25, FontWeight.Medium, 0.0)
 
-    /** Facts: sizes, times, counts, sources. */
+    /** Explanations and labels. */
+    val note = grotesk(15, 22, FontWeight.Medium, 0.002)
+    val label = grotesk(14, 19, FontWeight.Medium, 0.004)
+    val tab = grotesk(13, 17, FontWeight.Medium, 0.004)
+
+    /** Technical data only: sizes, times, counts, links and codes. */
     val fact = mono(14, 20).copy(letterSpacing = (-0.025).em)
-    val tab = mono(13, 16)
     val code = mono(52, 58)
 }
 
@@ -156,8 +168,8 @@ fun EmberTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () ->
         ),
         typography = Typography(
             headlineSmall = EmberType.title, titleLarge = EmberType.title, titleMedium = EmberType.item,
-            bodyLarge = EmberType.body, bodyMedium = EmberType.body, bodySmall = EmberType.fact,
-            labelLarge = EmberType.item, labelMedium = EmberType.fact, labelSmall = EmberType.tab,
+            bodyLarge = EmberType.body, bodyMedium = EmberType.body, bodySmall = EmberType.note,
+            labelLarge = EmberType.item, labelMedium = EmberType.label, labelSmall = EmberType.tab,
         ),
     ) {
         CompositionLocalProvider(

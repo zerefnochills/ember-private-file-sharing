@@ -2,6 +2,7 @@ package com.ember.mobile.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -15,7 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +70,8 @@ fun ExpiryRuler(label: String, minutes: Int, onChange: (Int) -> Unit, modifier: 
     val step = (minutes - FIRST) / RULER_STEP_MINUTES.toFloat()
     // Stiff and critically damped: an instrument, not a toy.
     val needle by animateFloatAsState(step, spring(dampingRatio = 1f, stiffness = 1_400f), label = "needle")
+    var held by remember { mutableStateOf(false) }
+    val grip by animateFloatAsState(if (held) 1f else 0f, tween(120), label = "grip")
     val measurer = rememberTextMeasurer()
 
     fun select(target: Int) {
@@ -81,7 +87,7 @@ fun ExpiryRuler(label: String, minutes: Int, onChange: (Int) -> Unit, modifier: 
             Text(words, color = colors.vermilion, style = EmberType.title)
         }
         Canvas(
-            Modifier.fillMaxWidth().padding(top = 10.dp).height(78.dp)
+            Modifier.fillMaxWidth().padding(top = 12.dp).height(80.dp)
                 .then(
                     if (!enabled) Modifier else Modifier.pointerInput(Unit) {
                         fun at(x: Float): Int {
@@ -91,6 +97,7 @@ fun ExpiryRuler(label: String, minutes: Int, onChange: (Int) -> Unit, modifier: 
                         }
                         awaitEachGesture {
                             val down = awaitFirstDown()
+                            held = true
                             val start = awaitHorizontalTouchSlopOrCancellation(down.id) { touch, _ -> touch.consume() }
                             if (start == null) {
                                 // A lifted finger is a tap; a consumed pointer means the page is scrolling.
@@ -103,6 +110,7 @@ fun ExpiryRuler(label: String, minutes: Int, onChange: (Int) -> Unit, modifier: 
                                     select(at(touch.position.x))
                                 }
                             }
+                            held = false
                         }
                     },
                 )
@@ -128,13 +136,16 @@ fun ExpiryRuler(label: String, minutes: Int, onChange: (Int) -> Unit, modifier: 
                 val x = inset + gap * index
                 if (x < 0f) continue
                 val marked = index == 0 || index == STEPS || index == 10
+                // Under a finger, the ticks beside the needle rise a little, like a lens over a scale.
+                val near = (1f - kotlin.math.abs(index - needle) / 3f).coerceAtLeast(0f)
+                val lift = grip * near * near * 7.dp.toPx()
                 drawLine(
                     if (index <= needle) colors.vermilion else colors.ink,
-                    Offset(x, top), Offset(x, top + if (marked) long else short), thin,
+                    Offset(x, top - lift), Offset(x, top + if (marked) long else short), thin,
                 )
             }
             val x = inset + gap * needle
-            drawLine(colors.vermilion, Offset(x, 2.dp.toPx()), Offset(x, top + long), 2.4.dp.toPx())
+            drawLine(colors.vermilion, Offset(x, (2f - 2f * grip).dp.toPx()), Offset(x, top + long), (2.4f + grip).dp.toPx())
 
             val style = EmberType.fact.copy(color = colors.ink)
             listOf(0 to "1h", 10 to "6h", STEPS to "12h").forEach { (index, text) ->

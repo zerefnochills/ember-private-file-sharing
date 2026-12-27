@@ -39,7 +39,7 @@ enum class DropState {
 data class DropReceipt(val state: DropState, val endedAt: Long? = null)
 
 /**
- * A drop sent from this device: enough to show it in a list, check on it, or take it back.
+ * A drop sent from this device: enough to show it in a list, check on it, or cancel it.
  * It never holds the link key or the content.
  */
 data class SentDrop(

@@ -63,9 +63,11 @@ object EmberIcons {
     val Flag = icon("Flag", "M5 22 V3.2 H19.2 L16 8 L19.2 12.8 H5")
     val Block = icon("Block", "M12 2.8 A9.2 9.2 0 1 1 11.99 2.8 Z M5.5 5.5 L18.5 18.5")
 
+    val MARK_BARS = listOf("M2 65 L165 2 V55 L50 104 V146 L2 165 Z", "M2 174 L165 112 V164 L18 222 L2 213 Z")
+
     /** The mark: two folded bars. */
     val Mark: ImageVector = ImageVector.Builder("Mark", 24.dp, 32.dp, 168f, 224f).apply {
-        for (d in listOf("M2 65 L165 2 V55 L50 104 V146 L2 165 Z", "M2 174 L165 112 V164 L18 222 L2 213 Z")) {
+        for (d in MARK_BARS) {
             addPath(addPathNodes(d), fill = SolidColor(Color.Black))
         }
     }.build()

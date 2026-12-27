@@ -3,14 +3,20 @@ package com.ember.mobile.ui.screens
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ember.mobile.DropState
@@ -26,13 +32,16 @@ import com.ember.mobile.ui.EmberType
 import com.ember.mobile.ui.Fact
 import com.ember.mobile.ui.HomeBar
 import com.ember.mobile.ui.ItemRow
+import com.ember.mobile.ui.Note
 import com.ember.mobile.ui.Notice
 import com.ember.mobile.ui.Page
 import com.ember.mobile.ui.PurposeStamp
 import com.ember.mobile.ui.Rule
+import com.ember.mobile.ui.TextAction
 import com.ember.mobile.ui.Thumb
 import com.ember.mobile.ui.Ticket
 import com.ember.mobile.ui.TimeRing
+import com.ember.mobile.ui.TransferSlip
 
 /** A transfer in a list or on a receipt. */
 data class UiTransfer(
@@ -57,7 +66,8 @@ fun TransferRow(transfer: UiTransfer, onClick: () -> Unit) {
     val over = transfer.state.isOver
     ItemRow(
         transfer.name,
-        if (over) stringResource(shortState(transfer.state)) else transfer.facts,
+        if (over) null else transfer.facts,
+        note = if (over) stringResource(shortState(transfer.state)) else null,
         onClick = onClick,
         leading = { Thumb(transfer.name, transfer.preview) },
     ) {
@@ -93,31 +103,25 @@ fun ActivityScreen(
 ) {
     val colors = EmberTheme.colors
     val (over, live) = transfers.partition { it.state.isOver }
-    Page(
-        bar = { HomeBar(onSettings) }, notice = notice, tabs = tabs,
-        actions = if (transfers.isEmpty()) {
-            null
-        } else {
-            { BlockButton(stringResource(R.string.action_check_all), onCheck, style = ButtonStyle.Outline, enabled = !busy) }
-        },
-    ) {
-        Display(stringResource(R.string.activity_title), Modifier.padding(top = 2.dp, bottom = 16.dp))
-        Rule(colors.rule)
+    Page(bar = { HomeBar(onSettings) }, notice = notice, tabs = tabs) {
+        Display(stringResource(R.string.activity_title), Modifier.padding(top = 4.dp, bottom = 10.dp))
         if (transfers.isEmpty()) {
-            Text(stringResource(R.string.activity_empty), Modifier.padding(top = 18.dp), style = EmberType.title)
-            Fact(stringResource(R.string.activity_empty_note), Modifier.padding(top = 6.dp))
+            Text(stringResource(R.string.activity_empty), Modifier.padding(top = 6.dp), style = EmberType.title)
+            Note(stringResource(R.string.activity_empty_note), Modifier.padding(top = 8.dp))
         }
         for ((title, group) in listOf(R.string.activity_live to live, R.string.activity_over to over)) {
             if (group.isEmpty()) continue
-            Fact(stringResource(title), Modifier.padding(top = 14.dp, bottom = 2.dp))
-            group.forEachIndexed { index, transfer ->
-                if (index > 0) Rule(modifier = Modifier.padding(start = 73.dp))
-                TransferRow(transfer) { onOpen(transfer) }
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(title), Modifier.weight(1f).semantics { heading() }, style = EmberType.title)
+                if (group === live) TextAction(stringResource(R.string.action_check_all), onCheck, !busy)
             }
+            group.forEach { transfer ->
+                key(transfer.id) { TransferSlip(transfer, { onOpen(transfer) }, Modifier.padding(bottom = 12.dp)) }
+            }
+            Spacer(Modifier.height(10.dp))
         }
         if (transfers.isNotEmpty()) {
-            Rule(modifier = Modifier.padding(top = 14.dp))
-            Fact(stringResource(R.string.activity_note), Modifier.padding(top = 10.dp))
+            Note(stringResource(R.string.activity_note), Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -149,7 +153,7 @@ fun ReceiptScreen(
             }
         },
     ) {
-        Display(stringResource(headline(state, transfer.opensOnce)), Modifier.padding(top = 2.dp, bottom = if (state == DropState.Opened) 44.dp else 28.dp))
+        Display(stringResource(headline(state, transfer.opensOnce)), Modifier.padding(top = 2.dp, bottom = if (state == DropState.Opened) 46.dp else 28.dp))
         Box {
             Ticket(
                 torn = state == DropState.Opened,
@@ -168,12 +172,13 @@ fun ReceiptScreen(
                 PurposeStamp(stringResource(mark), transfer.endedAt.orEmpty(), Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp, end = 14.dp), 15.sp)
             }
         }
-        Fact(stringResource(R.string.receipt_copies), Modifier.padding(top = 32.dp))
+        Note(stringResource(R.string.receipt_copies), Modifier.padding(top = 32.dp))
     }
 }
 
 private fun headline(state: DropState, opensOnce: Boolean): Int = when (state) {
-    DropState.NotChecked, DropState.Waiting -> if (opensOnce) R.string.head_waiting_once else R.string.head_waiting
+    DropState.NotChecked -> if (opensOnce) R.string.head_waiting_once else R.string.head_unchecked
+    DropState.Waiting -> if (opensOnce) R.string.head_waiting_once else R.string.head_waiting
     DropState.Opening -> R.string.head_opening
     DropState.Opened -> R.string.head_opened
     DropState.OpeningLapsed -> R.string.head_lapsed
@@ -213,8 +218,8 @@ private fun ReceiptFacts(transfer: UiTransfer) {
 
 @Composable
 private fun ReceiptFact(label: Int, value: String) {
-    Row(Modifier.padding(vertical = 11.dp)) {
-        Text(stringResource(label), Modifier.weight(0.36f), style = EmberType.fact)
+    Row(Modifier.padding(vertical = 13.dp)) {
+        Text(stringResource(label), Modifier.weight(0.36f).padding(top = 2.dp), style = EmberType.label)
         Text(value, Modifier.weight(0.64f), style = EmberType.body)
     }
 }

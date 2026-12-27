@@ -4,8 +4,11 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -53,6 +57,7 @@ import com.ember.mobile.ui.EmberType
 import com.ember.mobile.ui.Fact
 import com.ember.mobile.ui.IconAction
 import com.ember.mobile.ui.LineField
+import com.ember.mobile.ui.Note
 import com.ember.mobile.ui.Notice
 import com.ember.mobile.ui.Page
 import com.ember.mobile.ui.PurposeStamp
@@ -108,26 +113,26 @@ fun PrepareScreen(
         }
         Canvas(picture, work, tool, showOriginal, stampRound, { work = it }, Modifier.padding(top = 14.dp))
         if (codes.isNotEmpty() && !showOriginal) {
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 EmberIcon(EmberIcons.Alert, null, Modifier.padding(end = 10.dp), 20.dp, colors.accentText)
-                Fact(stringResource(R.string.prepare_code_warning), Modifier.weight(1f), colors.ink)
+                Note(stringResource(R.string.prepare_code_warning), Modifier.weight(1f), colors.ink)
                 QuietAction(stringResource(R.string.action_cover_code), EmberIcons.Cover, { work = work.copy(covers = work.covers + codes) }, Modifier.padding(start = 8.dp))
             }
         }
-        Rule(colors.rule, Modifier.padding(top = 12.dp))
+        Rule(colors.rule, Modifier.padding(top = 16.dp))
         Row {
             ToolTab(EmberIcons.Cover, stringResource(R.string.tool_cover), tool == Tool.Cover, Modifier.weight(1f)) { tool = Tool.Cover }
             ToolTab(EmberIcons.Stamp, stringResource(R.string.tool_stamp), tool == Tool.Stamp, Modifier.weight(1f)) { tool = Tool.Stamp }
         }
         Rule()
         if (tool == Tool.Cover) {
-            Fact(
+            Note(
                 if (work.covers.isEmpty()) stringResource(R.string.cover_hint) else pluralStringResource(R.plurals.cover_count, work.covers.size, work.covers.size),
-                Modifier.padding(top = 12.dp), colors.ink,
+                Modifier.padding(top = 18.dp), colors.ink,
             )
-            Fact(stringResource(R.string.cover_note), Modifier.padding(top = 6.dp))
+            Note(stringResource(R.string.cover_note), Modifier.padding(top = 8.dp))
         } else {
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.Bottom) {
                 LineField(purpose, { purpose = it.take(40) }, stringResource(R.string.field_purpose), Modifier.weight(1f), hint = stringResource(R.string.field_purpose_hint))
                 QuietAction(stringResource(R.string.action_stamp), EmberIcons.Stamp, {
                     val at = work.stamp
@@ -135,7 +140,7 @@ fun PrepareScreen(
                     stampRound++
                 }, Modifier.padding(start = 14.dp), purpose.isNotBlank(), if (purpose.isBlank()) colors.inkSoft else colors.accentText)
             }
-            Fact(stringResource(R.string.stamp_note), Modifier.padding(top = 10.dp))
+            Note(stringResource(R.string.stamp_note), Modifier.padding(top = 14.dp))
         }
     }
 }
@@ -146,7 +151,7 @@ private fun Choice(text: String, selected: Boolean, modifier: Modifier, onClick:
     Box(
         modifier.background(if (selected) colors.inkBlock else Color.Transparent).selectable(selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp),
         Alignment.Center,
-    ) { Text(text, color = if (selected) colors.onInkBlock else colors.ink, style = EmberType.fact) }
+    ) { Text(text, color = if (selected) colors.onInkBlock else colors.ink, style = EmberType.note) }
 }
 
 @Composable
@@ -204,25 +209,26 @@ private fun Canvas(
                             }
                         }
                         .pointerInput(tool) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    from = it
-                                    to = it
-                                },
-                                onDragCancel = { from = null },
-                                onDragEnd = {
-                                    val start = from
-                                    from = null
-                                    if (tool == Tool.Cover && start != null) {
-                                        val cover = Cover.between(start.x / size.width, start.y / size.height, to.x / size.width, to.y / size.height)
-                                        if (cover.right - cover.left > 0.015f && cover.bottom - cover.top > 0.01f) report(current.copy(covers = current.covers + cover))
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                val moved = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                                // From where the finger went down, not from where Android recognised a drag.
+                                // The difference is a few characters that would stay readable.
+                                val start = down.position
+                                fun follow(change: PointerInputChange) {
+                                    change.consume()
+                                    to = change.position
+                                    if (tool == Tool.Stamp) {
+                                        report(current.copy(stamp = current.stamp?.copy(x = (to.x / size.width).coerceIn(0f, 1f), y = (to.y / size.height).coerceIn(0f, 1f))))
                                     }
-                                },
-                            ) { change, _ ->
-                                change.consume()
-                                to = change.position
-                                if (tool == Tool.Stamp) {
-                                    report(current.copy(stamp = current.stamp?.copy(x = (to.x / size.width).coerceIn(0f, 1f), y = (to.y / size.height).coerceIn(0f, 1f))))
+                                }
+                                follow(moved)
+                                from = start
+                                val finished = drag(moved.id, ::follow)
+                                from = null
+                                if (finished && tool == Tool.Cover) {
+                                    val cover = Cover.between(start.x / size.width, start.y / size.height, to.x / size.width, to.y / size.height)
+                                    if (cover.right - cover.left > 0.015f && cover.bottom - cover.top > 0.01f) report(current.copy(covers = current.covers + cover))
                                 }
                             }
                         },

@@ -13,6 +13,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -45,6 +48,12 @@ fun PurposeStamp(purpose: String, date: String, modifier: Modifier = Modifier, s
             scaleX = scale
             scaleY = scale
             alpha = (value * 1.3f).coerceIn(0f, 0.92f)
+        }.drawBehind {
+            val height = (1f - value).coerceAtLeast(0f)
+            if (height > 0f) for (i in 1..4) {
+                val spread = height * i * 5.dp.toPx()
+                drawRect(Color.Black.copy(alpha = 0.05f), Offset(-spread + spread * 0.6f, spread * 1.4f), Size(this.size.width + spread, this.size.height + spread * 0.4f))
+            }
         }.border(2.5.dp, StampRed).padding(4.dp).border(1.dp, StampRed).padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -31,6 +31,7 @@ import com.ember.mobile.ui.EmberIcons
 import com.ember.mobile.ui.EmberTheme
 import com.ember.mobile.ui.Fact
 import com.ember.mobile.ui.ItemRow
+import com.ember.mobile.ui.Note
 import com.ember.mobile.ui.Notice
 import com.ember.mobile.ui.Page
 import com.ember.mobile.ui.Rule
@@ -251,7 +252,7 @@ fun SamplePicker(all: List<UiFile>, chosen: List<UiFile>, onBack: () -> Unit, on
         actions = { BlockButton(stringResource(R.string.demo_pick_action), { onAdd(all.filter { it in marked }) }, style = ButtonStyle.Vermilion, icon = EmberIcons.Folder, enabled = marked.isNotEmpty()) },
     ) {
         Display(stringResource(R.string.demo_pick_title))
-        Fact(stringResource(R.string.demo_pick_note), Modifier.padding(top = 6.dp, bottom = 16.dp))
+        Note(stringResource(R.string.demo_pick_note), Modifier.padding(top = 6.dp, bottom = 16.dp))
         Rule(colors.rule)
         all.forEachIndexed { index, file ->
             if (index > 0) Rule(modifier = Modifier.padding(start = 73.dp))

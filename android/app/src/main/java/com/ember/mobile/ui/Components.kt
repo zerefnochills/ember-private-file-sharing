@@ -2,11 +2,13 @@ package com.ember.mobile.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -21,17 +23,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -41,6 +49,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,8 +62,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,10 +82,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ember.mobile.R
 
 /** Side margin of every screen. */
-val MARGIN = 22.dp
+val MARGIN = 24.dp
 
 /** The line above the main action: progress, a result, or what went wrong. */
 data class Notice(val text: String, val kind: Kind = Kind.Info) {
@@ -106,13 +121,13 @@ fun Page(
             Column(
                 Modifier.weight(1f).fillMaxWidth()
                     .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(horizontal = MARGIN).padding(bottom = 16.dp),
+                    .padding(horizontal = MARGIN).padding(bottom = 28.dp),
                 content = content,
             )
             if (actions != null || notice != null) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = MARGIN).padding(top = 10.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = MARGIN).padding(top = 12.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     notice?.let { NoticeLine(it, signal) }
                     actions?.invoke(this)
@@ -129,11 +144,11 @@ private fun NoticeLine(notice: Notice, signal: Boolean) {
     val tint = if (notice.kind == Notice.Kind.Error && !signal) colors.accentText else androidx.compose.material3.LocalContentColor.current
     Row(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         when (notice.kind) {
-            Notice.Kind.Error -> EmberIcon(EmberIcons.Alert, null, Modifier.padding(top = 1.dp), 19.dp, tint)
-            Notice.Kind.Busy -> Working(Modifier.padding(top = 5.dp).size(19.dp, 10.dp), tint)
+            Notice.Kind.Error -> EmberIcon(EmberIcons.Alert, null, Modifier.padding(top = 1.dp), 20.dp, tint)
+            Notice.Kind.Busy -> Working(Modifier.padding(top = 6.dp).size(19.dp, 10.dp), tint)
             Notice.Kind.Info -> Unit
         }
-        Text(notice.text, color = tint, style = EmberType.fact)
+        Text(notice.text, color = tint, style = EmberType.note)
     }
 }
 
@@ -153,9 +168,35 @@ private fun Working(modifier: Modifier, color: Color) {
 @Composable
 fun HomeBar(onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = MARGIN, end = 10.dp, top = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-        EmberIcon(EmberIcons.Mark, null, Modifier.width(21.dp), 28.dp)
-        Text(stringResource(R.string.wordmark), Modifier.padding(start = 9.dp).weight(1f), style = EmberType.wordmark)
+        FoldingMark()
+        Text(stringResource(R.string.wordmark), Modifier.padding(start = 10.dp).weight(1f), style = EmberType.wordmark)
         IconAction(EmberIcons.Settings, stringResource(R.string.settings), onSettings)
+    }
+}
+
+private var markHasFolded = false
+
+/**
+ * The mark's two bars close together the first time the app is drawn. It runs beside
+ * everything else: no screen waits for it, and every control works from the first frame.
+ */
+@Composable
+private fun FoldingMark() {
+    val tint = androidx.compose.material3.LocalContentColor.current
+    val fold = remember { Animatable(if (markHasFolded) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        markHasFolded = true
+        fold.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 170f))
+    }
+    val bars = remember { EmberIcons.MARK_BARS.map { addPathNodes(it).toPath() } }
+    Canvas(Modifier.size(21.dp, 28.dp)) {
+        val unit = size.height / 224f
+        val open = 1f - fold.value
+        scale(unit, unit, Offset.Zero) {
+            // Along the slope of the bars, from opposite sides.
+            translate(open * 74f, open * -28f) { drawPath(bars[0], tint, alpha = 1f - open * 0.85f) }
+            translate(open * -74f, open * 28f) { drawPath(bars[1], tint, alpha = 1f - open * 0.85f) }
+        }
     }
 }
 
@@ -183,13 +224,13 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp =
 @Composable
 fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     val colors = EmberTheme.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = MARGIN)) {
-        Rule(colors.rule)
-        Row(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().background(if (colors.isDark) colors.surface else colors.paper)) {
+        Rule(if (colors.isDark) colors.edge else colors.rule, if (colors.isDark) Modifier else Modifier.padding(horizontal = MARGIN))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Tab.entries.forEach { tab ->
                 val tint = if (tab == selected) colors.accentText else colors.ink
                 Column(
-                    Modifier.weight(1f).selectable(tab == selected, role = Role.Tab) { onSelect(tab) }.heightIn(min = 62.dp).padding(vertical = 8.dp),
+                    Modifier.weight(1f).selectable(tab == selected, role = Role.Tab) { onSelect(tab) }.heightIn(min = 66.dp).padding(vertical = 9.dp),
                     Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
                     Alignment.CenterHorizontally,
                 ) {
@@ -215,6 +256,13 @@ fun Rule(color: Color = EmberTheme.colors.hairline, modifier: Modifier = Modifie
     Box(modifier.fillMaxWidth().height(1.dp).background(color))
 }
 
+/** An explanation in plain words. */
+@Composable
+fun Note(text: String, modifier: Modifier = Modifier, color: Color = EmberTheme.colors.inkSoft) {
+    Text(text, modifier, color = color, style = EmberType.note)
+}
+
+/** Technical data: a size, a time, a count. Sentences use [Note]. */
 @Composable
 fun Fact(text: String, modifier: Modifier = Modifier, color: Color = EmberTheme.colors.inkSoft) {
     Text(text, modifier, color = color, style = EmberType.fact)
@@ -232,6 +280,8 @@ fun BlockButton(
     icon: ImageVector? = null,
     iconAfter: Boolean = false,
     enabled: Boolean = true,
+    /** For the one action a screen is about. */
+    large: Boolean = false,
 ) {
     val colors = EmberTheme.colors
     val source = remember { MutableInteractionSource() }
@@ -255,12 +305,12 @@ fun BlockButton(
             .then(if (outlined || !enabled) Modifier.border(1.2.dp, if (enabled) content else colors.hairline) else Modifier)
             .then(if (focused) Modifier.border(3.dp, colors.accentText) else Modifier)
             .clickable(source, null, enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = if (large) 68.dp else 56.dp).padding(horizontal = 18.dp, vertical = 14.dp),
         Arrangement.Center,
         Alignment.CenterVertically,
     ) {
         if (icon != null && !iconAfter) EmberIcon(icon, null, Modifier.padding(end = 12.dp), 21.dp, shownContent)
-        Text(text, color = shownContent, style = EmberType.button)
+        Text(text, color = shownContent, style = if (large) EmberType.title.copy(fontSize = 22.sp, lineHeight = 28.sp) else EmberType.button)
         if (icon != null && iconAfter) EmberIcon(icon, null, Modifier.padding(start = 10.dp), 17.dp, shownContent)
     }
 }
@@ -269,12 +319,12 @@ fun BlockButton(
 @Composable
 fun QuietAction(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = EmberTheme.colors.ink) {
     Row(
-        modifier.clickable(enabled, role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(vertical = 8.dp),
+        modifier.clickable(enabled, role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(vertical = 8.dp),
         Arrangement.Center,
         Alignment.CenterVertically,
     ) {
-        EmberIcon(icon, null, Modifier.padding(end = 11.dp), 21.dp, color)
-        Text(text, color = color, style = EmberType.fact.copy(fontSize = EmberType.fact.fontSize * 1.12f))
+        EmberIcon(icon, null, Modifier.padding(end = 10.dp), 21.dp, color)
+        Text(text, color = color, style = EmberType.body, softWrap = LocalDensity.current.fontScale > 1.3f)
     }
 }
 
@@ -297,11 +347,13 @@ fun ItemRow(
     onClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     warning: String? = null,
+    /** A line in plain words, where [facts] would be data. */
+    note: String? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .heightIn(min = 56.dp).padding(vertical = 9.dp),
+            .heightIn(min = 64.dp).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.let { Box(Modifier.padding(end = 15.dp)) { it() } }
@@ -309,8 +361,9 @@ fun ItemRow(
         val roomy = LocalDensity.current.fontScale <= 1.3f
         Column(Modifier.weight(1f).padding(end = if (roomy) 4.dp else 0.dp)) {
             Text(title, style = EmberType.item, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            facts?.let { Fact(it, Modifier.padding(top = 2.dp)) }
-            warning?.let { Fact(it, Modifier.padding(top = 2.dp), EmberTheme.colors.accentText) }
+            facts?.let { Fact(it, Modifier.padding(top = 3.dp)) }
+            note?.let { Note(it, Modifier.padding(top = 3.dp)) }
+            warning?.let { Note(it, Modifier.padding(top = 4.dp), EmberTheme.colors.accentText) }
             if (!roomy) Row(verticalAlignment = Alignment.CenterVertically) { trailing() }
         }
         if (roomy) trailing()
@@ -324,12 +377,12 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, note
     val knob by animateDpAsState(if (checked) 22.dp else 2.dp, tween(140), label = "knob")
     Row(
         Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 56.dp).padding(vertical = 8.dp),
+            .heightIn(min = 68.dp).padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 14.dp)) {
             Text(title, style = EmberType.item.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
-            note?.let { Fact(it, Modifier.padding(top = 1.dp)) }
+            note?.let { Note(it, Modifier.padding(top = 2.dp)) }
         }
         Box(Modifier.size(48.dp, 28.dp).background(track, CircleShape).border(1.dp, if (checked) colors.vermilion else colors.rule, CircleShape)) {
             Box(Modifier.offset(knob, 2.dp).size(24.dp).background(Color.White, CircleShape))
@@ -364,17 +417,17 @@ fun LineField(
         interactionSource = source, cursorBrush = SolidColor(colors.vermilion),
         decorationBox = { field ->
             Column {
-                Fact(label)
+                Text(label, color = if (focused) colors.ink else colors.inkSoft, style = EmberType.label)
                 Box(
                     Modifier.fillMaxWidth().padding(top = 2.dp).drawBehind {
                         val thick = if (focused || problem != null) 2.dp.toPx() else 1.dp.toPx()
                         drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), thick)
-                    }.heightIn(min = 40.dp).padding(vertical = 8.dp),
+                    }.heightIn(min = 46.dp).padding(vertical = 10.dp),
                 ) {
                     if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = colors.inkSoft, style = style.copy(color = colors.inkSoft))
                     field()
                 }
-                problem?.let { Fact(it, Modifier.padding(top = 5.dp), colors.accentText) }
+                problem?.let { Note(it, Modifier.padding(top = 7.dp), colors.accentText) }
             }
         },
     )
@@ -393,15 +446,51 @@ fun TimeRing(fraction: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** Always visible in demo mode, on every screen. */
+/** Always visible in demo mode, on every screen, also above the keyboard. */
 @Composable
 fun DemoStrip(content: @Composable BoxScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color(0xFF0D0D0D))) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
         Box(Modifier.weight(1f), content = content)
         Text(
             stringResource(R.string.demo_strip),
             Modifier.fillMaxWidth().background(Color(0xFF0D0D0D)).padding(horizontal = MARGIN, vertical = 7.dp),
             color = Color(0xFFF7F6F2), style = EmberType.tab,
         )
+    }
+}
+
+/** On short screens the folder gives up some width, so that the main action stays in view. */
+@Composable
+fun folderInset(): Dp {
+    val height = LocalConfiguration.current.screenHeightDp
+    return if (height < 600) 76.dp else if (height < 700) 48.dp else 0.dp
+}
+
+/** A small underlined action beside a heading. */
+@Composable
+fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    val colors = EmberTheme.colors
+    Box(Modifier.clickable(enabled, role = Role.Button, onClick = onClick).heightIn(min = 48.dp), Alignment.Center) {
+        Column(Modifier.width(IntrinsicSize.Max)) {
+            Text(text, color = if (enabled) colors.ink else colors.inkSoft, style = EmberType.note)
+            Rule(colors.rule)
+        }
+    }
+}
+
+/** Two quiet actions side by side, or below each other when large text leaves no room. */
+@Composable
+fun QuietPair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier) {
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(modifier) {
+            first(Modifier.fillMaxWidth())
+            second(Modifier.fillMaxWidth())
+        }
+        return
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        first(Modifier.weight(1f).padding(end = 6.dp))
+        Box(Modifier.size(1.dp, 20.dp).background(EmberTheme.colors.rule))
+        second(Modifier.weight(1f).padding(start = 6.dp))
     }
 }

@@ -2,17 +2,12 @@ package com.ember.mobile.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +25,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ember.mobile.R
@@ -50,16 +44,20 @@ import com.ember.mobile.ui.HomeBar
 import com.ember.mobile.ui.IconAction
 import com.ember.mobile.ui.ItemRow
 import com.ember.mobile.ui.LineField
+import com.ember.mobile.ui.Note
 import com.ember.mobile.ui.Notice
 import com.ember.mobile.ui.Page
 import com.ember.mobile.ui.Printer
 import com.ember.mobile.ui.QuietAction
+import com.ember.mobile.ui.QuietPair
 import com.ember.mobile.ui.Rule
 import com.ember.mobile.ui.SwitchRow
 import com.ember.mobile.ui.Thumb
+import com.ember.mobile.ui.TextAction
 import com.ember.mobile.ui.Ticket
 import com.ember.mobile.ui.TransferFolder
 import com.ember.mobile.ui.durationText
+import com.ember.mobile.ui.folderInset
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -95,42 +93,37 @@ fun SendScreen(
 ) {
     val colors = EmberTheme.colors
     Page(bar = { HomeBar(onSettings) }, notice = notice, tabs = tabs) {
-        Display(stringResource(R.string.send_title), Modifier.padding(top = 2.dp))
+        Display(stringResource(R.string.send_title), Modifier.padding(top = 4.dp))
         TransferFolder(
             files.map { FolderItem(it.id, it.name, it.preview) },
             if (files.isEmpty()) stringResource(R.string.folder_empty) else pluralStringResource(R.plurals.folder_files, files.size, files.size),
-            Modifier.padding(start = 14.dp, end = 11.dp, top = if (files.isEmpty()) 22.dp else 12.dp),
+            Modifier.padding(start = 12.dp, end = 10.dp, top = if (files.isEmpty()) 24.dp else 14.dp).padding(horizontal = folderInset() / 2),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(8.dp))
         if (files.isEmpty()) {
             BlockButton(stringResource(R.string.action_add_files), onAddFiles, icon = EmberIcons.Plus, enabled = !busy)
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                QuietAction(stringResource(R.string.action_message), EmberIcons.Message, onMessage, Modifier.weight(1f), !busy)
-                Box(Modifier.size(1.dp, 20.dp).background(colors.rule))
-                QuietAction(stringResource(R.string.action_photos), EmberIcons.Photo, onPhotos, Modifier.weight(1f), !busy)
-            }
+            QuietPair(
+                { QuietAction(stringResource(R.string.action_message), EmberIcons.Message, onMessage, it, !busy) },
+                { QuietAction(stringResource(R.string.action_photos), EmberIcons.Photo, onPhotos, it, !busy) },
+                Modifier.padding(top = 8.dp),
+            )
         } else {
             BlockButton(stringResource(R.string.action_continue), onContinue, style = ButtonStyle.Vermilion, icon = EmberIcons.ArrowOut, iconAfter = true, enabled = !busy)
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                QuietAction(stringResource(if (singleFile) R.string.action_replace else R.string.action_add_more), EmberIcons.Plus, onAddFiles, Modifier.weight(1f), !busy)
-                Box(Modifier.size(1.dp, 20.dp).background(colors.rule))
-                QuietAction(stringResource(R.string.action_empty_folder), EmberIcons.Close, onClear, Modifier.weight(1f), !busy)
-            }
+            QuietPair(
+                { QuietAction(stringResource(if (singleFile) R.string.action_replace else R.string.action_add_more), EmberIcons.Plus, onAddFiles, it, !busy) },
+                { QuietAction(stringResource(R.string.action_empty_folder), EmberIcons.Close, onClear, it, !busy) },
+                Modifier.padding(top = 8.dp),
+            )
         }
-        Rule(colors.rule, Modifier.padding(top = 8.dp))
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Rule(colors.rule, Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.recent_title), Modifier.weight(1f), style = EmberType.title)
             if (recent.isNotEmpty()) {
-                Box(Modifier.clickable(role = Role.Button, onClick = onViewAll).heightIn(min = 44.dp), Alignment.Center) {
-                    Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
-                        Text(stringResource(R.string.action_view_all), style = EmberType.fact)
-                        Rule(colors.rule)
-                    }
-                }
+                TextAction(stringResource(R.string.action_view_all), onViewAll)
             }
         }
         if (recent.isEmpty()) {
-            Fact(stringResource(R.string.recent_empty), Modifier.padding(top = 6.dp))
+            Note(stringResource(R.string.recent_empty), Modifier.padding(top = 6.dp))
         }
         recent.take(3).forEachIndexed { index, transfer ->
             if (index > 0) Rule(modifier = Modifier.padding(start = 73.dp))
@@ -205,7 +198,7 @@ fun DetailsScreen(
                 IconAction(EmberIcons.Pencil, stringResource(R.string.action_rename), { editing = true }, enabled = !busy)
             }
         }
-        Fact(facts, Modifier.padding(top = 4.dp, bottom = 16.dp), colors.ink)
+        Fact(facts, Modifier.padding(top = 6.dp, bottom = 22.dp), colors.ink)
         Rule(colors.rule)
         files.forEachIndexed { index, file ->
             if (index > 0) Rule()
@@ -218,7 +211,7 @@ fun DetailsScreen(
                 IconAction(EmberIcons.Close, stringResource(R.string.action_remove_named, file.name), { onRemove(file) }, 19.dp, !busy)
             }
         }
-        files.mapNotNull { it.checked }.distinct().forEach { Fact(it, Modifier.padding(top = 4.dp, bottom = 10.dp)) }
+        files.mapNotNull { it.checked }.distinct().forEach { Note(it, Modifier.padding(top = 6.dp, bottom = 18.dp)) }
         TransferOptions(options, onOptions, !busy, ruled = true)
     }
 }
@@ -234,9 +227,9 @@ private fun CreateLink(busy: Boolean, ready: Boolean, onCreate: () -> Unit) {
 @Composable
 private fun TransferOptions(options: SendOptions, onChange: (SendOptions) -> Unit, enabled: Boolean, ruled: Boolean = false) {
     val colors = EmberTheme.colors
-    if (ruled) Rule(colors.rule) else Spacer(Modifier.height(10.dp))
-    ExpiryRuler(stringResource(R.string.expires_in), options.minutes, { onChange(options.copy(minutes = it)) }, Modifier.padding(top = 16.dp), enabled)
-    Rule(colors.rule, Modifier.padding(top = 8.dp))
+    if (ruled) Rule(colors.rule) else Spacer(Modifier.height(14.dp))
+    ExpiryRuler(stringResource(R.string.expires_in), options.minutes, { onChange(options.copy(minutes = it)) }, Modifier.padding(top = 20.dp), enabled)
+    Rule(colors.rule, Modifier.padding(top = 14.dp))
     SwitchRow(stringResource(R.string.open_once), options.opensOnce, { onChange(options.copy(opensOnce = it)) }, stringResource(R.string.open_once_note), enabled)
     Rule()
     SwitchRow(
@@ -246,7 +239,7 @@ private fun TransferOptions(options: SendOptions, onChange: (SendOptions) -> Uni
     AnimatedVisibility(options.locked) {
         LineField(
             options.passphrase, { onChange(options.copy(passphrase = it)) }, stringResource(R.string.field_passphrase),
-            Modifier.padding(bottom = 10.dp), password = true, enabled = enabled,
+            Modifier.padding(top = 4.dp, bottom = 14.dp), password = true, enabled = enabled,
         )
     }
     if (!options.locked) Rule()
@@ -255,7 +248,7 @@ private fun TransferOptions(options: SendOptions, onChange: (SendOptions) -> Uni
 /** One fact on a ticket, with its icon. */
 @Composable
 fun TicketFact(icon: ImageVector, text: String) {
-    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         EmberIcon(icon, null, Modifier.padding(end = 16.dp), 20.dp)
         Text(text, style = EmberType.fact)
     }
@@ -320,7 +313,7 @@ fun TicketScreen(
                 },
             )
         }
-        Text(stringResource(R.string.ticket_warning), Modifier.padding(top = 22.dp), style = EmberType.fact)
+        Text(stringResource(if (locked) R.string.ticket_warning_locked else R.string.ticket_warning), Modifier.padding(top = 26.dp), style = EmberType.note)
     }
 }
 

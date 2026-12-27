@@ -22,6 +22,7 @@ import com.ember.mobile.ui.EmberType
 import com.ember.mobile.ui.Fact
 import com.ember.mobile.ui.ItemRow
 import com.ember.mobile.ui.LineField
+import com.ember.mobile.ui.Note
 import com.ember.mobile.ui.Notice
 import com.ember.mobile.ui.Page
 import com.ember.mobile.ui.Rule
@@ -41,7 +42,7 @@ fun SettingsScreen(relay: String, items: List<SettingsItem>, version: String, no
     val colors = EmberTheme.colors
     Page(bar = { BackBar(stringResource(R.string.settings), onBack) }, notice = notice) {
         Display(stringResource(R.string.wordmark))
-        Text(stringResource(R.string.brand_line), Modifier.padding(top = 2.dp, bottom = 22.dp), color = colors.inkSoft, style = EmberType.title)
+        Text(stringResource(R.string.brand_line), Modifier.padding(top = 2.dp, bottom = 28.dp), color = colors.inkSoft, style = EmberType.title)
         Rule(colors.rule)
         items.forEach { item ->
             val facts = when (item) {
@@ -50,7 +51,7 @@ fun SettingsScreen(relay: String, items: List<SettingsItem>, version: String, no
                 SettingsItem.Vectors -> stringResource(R.string.settings_vectors_note)
                 else -> null
             }
-            ItemRow(stringResource(item.title), facts, onClick = { onItem(item) }) { EmberIcon(EmberIcons.ArrowOut, null, size = 15.dp) }
+            ItemRow(stringResource(item.title), facts.takeIf { item == SettingsItem.Relay }, note = facts.takeIf { item != SettingsItem.Relay }, onClick = { onItem(item) }) { EmberIcon(EmberIcons.ArrowOut, null, size = 15.dp) }
             Rule()
         }
         Fact(version, Modifier.padding(top = 16.dp))
@@ -66,7 +67,7 @@ fun RelayScreen(current: String, onBack: () -> Unit, onSave: (String) -> Unit) {
     ) {
         Display(stringResource(R.string.relay_title), Modifier.padding(bottom = 22.dp))
         LineField(host, { host = it }, stringResource(R.string.field_relay), mono = true)
-        Fact(stringResource(R.string.relay_note), Modifier.padding(top = 10.dp))
+        Note(stringResource(R.string.relay_note), Modifier.padding(top = 10.dp))
     }
 }
 
