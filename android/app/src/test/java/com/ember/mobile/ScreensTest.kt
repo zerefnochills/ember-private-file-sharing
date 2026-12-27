@@ -179,6 +179,26 @@ class ScreensTest {
     }
 
     @Test
+    fun goingBackDoesNotDropCoversWithoutAsking() {
+        var left = 0
+        val card = com.ember.mobile.demo.DemoData(app).specimenPicture
+        compose.setContent { EmberTheme { PrepareScreen(card, Preparation(), "today", null, { left++ }) {} } }
+        compose.onNodeWithContentDescription(app.getString(R.string.picture_copy)).performTouchInput {
+            down(Offset(width * 0.3f, height * 0.4f))
+            moveTo(Offset(width * 0.6f, height * 0.5f))
+            up()
+        }
+        compose.onNodeWithContentDescription(app.getString(R.string.action_back)).performClick()
+        node(R.string.ask_covers_title).assertIsDisplayed()
+        assertEquals(0, left)
+        node(R.string.action_keep_editing).performClick()
+        assertEquals(0, left)
+        compose.onNodeWithContentDescription(app.getString(R.string.action_back)).performClick()
+        node(R.string.action_discard).performClick()
+        assertEquals(1, left)
+    }
+
+    @Test
     fun timeLeftIsRoundedDownSoThatItNeverPromisesTooMuch() {
         fun words(minutes: Int, seconds: Int = 0) = timeLeftText(app.resources, now + minutes * 60 + seconds, now)
         assertEquals("5h left", words(359, 59))

@@ -307,6 +307,10 @@
     <string name="ask_step_compare">You both compare a short code.</string>
     <string name="ask_step_arrive">Their files arrive in your folder. Nobody trades numbers.</string>
     <string name="head_unchecked">Not checked yet</string>
+    <string name="ask_covers_title">Discard your covers?</string>
+    <string name="ask_covers_note">If you go back now, the picture stays as it was before. Nothing on it will be covered.</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_keep_editing">Keep editing</string>
     <plurals name="hours">
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>

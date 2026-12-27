@@ -15,6 +15,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.random.Random
 
 /** What Cover and Stamp promise: covered content is not in the copy, and neither is the original file. */
 @RunWith(RobolectricTestRunner::class)
@@ -90,5 +91,37 @@ class ImagePreparerTest {
     fun largePicturesAreScaledForPhonesWithLittleMemory() {
         val wide = Bitmap.createBitmap(4_800, 600, Bitmap.Config.RGB_565)
         assertEquals(ImagePreparer.MAX_SIDE, ImagePreparer.render(wide, emptyList(), null).width)
+    }
+
+    /**
+     * The strict version: whatever is under the covers, the exported file is the same byte
+     * for byte. So nothing in it can depend on, or reveal, what was covered.
+     */
+    @Test
+    fun theExportedFileDoesNotDependOnAnythingUnderTheCovers() {
+        val random = Random(20261227)
+        // Small, odd, and large enough to be scaled down by an awkward factor.
+        for ((w, h) in listOf(640 to 400, 333 to 517, 3_701 to 1_203, 1_201 to 4_111)) {
+            repeat(3) {
+                val covers = List(1 + random.nextInt(3)) {
+                    Cover.between(random.nextFloat(), random.nextFloat(), random.nextFloat(), random.nextFloat())
+                }
+                val pixels = IntArray(w * h) { 0xFF000000.toInt() or random.nextInt(0x1000000) }
+                val changed = pixels.copyOf()
+                var under = 0
+                for (y in 0 until h) for (x in 0 until w) {
+                    // Every pixel the cover touches, also in part.
+                    val covered = covers.any { x + 1 > it.left * w && x < it.right * w && y + 1 > it.top * h && y < it.bottom * h }
+                    if (covered) {
+                        changed[y * w + x] = pixels[y * w + x] xor 0xFFFFFF
+                        under++
+                    }
+                }
+                assertTrue(under > 0)
+                val a = ImagePreparer.toJpeg(ImagePreparer.render(Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888), covers, null))
+                val b = ImagePreparer.toJpeg(ImagePreparer.render(Bitmap.createBitmap(changed, w, h, Bitmap.Config.ARGB_8888), covers, null))
+                assertTrue("$w x $h $covers", a.contentEquals(b))
+            }
+        }
     }
 }

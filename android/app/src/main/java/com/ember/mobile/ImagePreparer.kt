@@ -73,12 +73,13 @@ object ImagePreparer {
         val canvas = Canvas(out)
         canvas.drawColor(0xFFFFFFFF.toInt())
         canvas.drawBitmap(source, Matrix().apply { setScale(width / source.width.toFloat(), height / source.height.toFloat()) }, Paint(Paint.FILTER_BITMAP_FLAG))
-        // Opaque and without smoothing, so no trace of what is underneath mixes into the edge.
+        // Opaque, without smoothing, and one pixel larger on each side: scaling a picture down
+        // mixes neighbouring pixels, so the pixel beside a cover could hold a trace of it.
         val block = Paint().apply { color = 0xFF000000.toInt() }
         for (cover in covers) {
             canvas.drawRect(
-                kotlin.math.floor(cover.left * width), kotlin.math.floor(cover.top * height),
-                kotlin.math.ceil(cover.right * width), kotlin.math.ceil(cover.bottom * height), block,
+                kotlin.math.floor(cover.left * width) - 1f, kotlin.math.floor(cover.top * height) - 1f,
+                kotlin.math.ceil(cover.right * width) + 1f, kotlin.math.ceil(cover.bottom * height) + 1f, block,
             )
         }
         stamp?.let { drawStamp(canvas, it, width, height) }

@@ -1,6 +1,7 @@
 package com.ember.mobile.ui.screens
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.ember.mobile.ConfirmDialog
 import com.ember.mobile.Cover
 import com.ember.mobile.ImagePreparer
 import com.ember.mobile.R
@@ -90,11 +92,21 @@ fun PrepareScreen(
     var showOriginal by remember { mutableStateOf(false) }
     var purpose by remember { mutableStateOf(start.stamp?.purpose.orEmpty()) }
     var stampRound by remember { mutableStateOf(0) }
+    var leaving by remember { mutableStateOf(false) }
+    // Going back sends the picture as it was. Nobody should find that out afterwards.
+    val leave = { if (work != start) leaving = true else onBack() }
+    BackHandler { leave() }
+    if (leaving) {
+        ConfirmDialog(
+            stringResource(R.string.ask_covers_title), stringResource(R.string.ask_covers_note), stringResource(R.string.action_discard),
+            stringResource(R.string.action_keep_editing), onConfirm = onBack, onDismiss = { leaving = false },
+        )
+    }
     val codes = remember(picture, work.covers) { ImagePreparer.uncoveredCodes(picture, work.covers) }
 
     Page(
         bar = {
-            BackBar(stringResource(R.string.prepare_title), onBack) {
+            BackBar(stringResource(R.string.prepare_title), leave) {
                 if (!work.isEmpty) {
                     IconAction(EmberIcons.TakeBack, stringResource(R.string.action_undo), {
                         work = if (work.stamp != null && tool == Tool.Stamp) work.copy(stamp = null) else work.copy(covers = work.covers.dropLast(1))
