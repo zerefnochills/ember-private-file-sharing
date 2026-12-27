@@ -956,6 +956,15 @@ Entries:
 - Black text is used on orange everywhere, because white on this orange is 3.4:1.
 - Not done: nothing was run on a phone or emulator. No cryptography was changed. `cargo deny` reports published advisories for `snow`, `dryoc`, `curve25519-dalek` and `url`, all at the versions already on `main`; the three cryptographic ones need a reviewed update.
 - Exact next step: owner reviews the interface. Then design review for the multi-file format and for requests before any of it is built.
+
+### 2026-12-27, Claude, Ember v1 Phase 1.5, refinement (branch claude/ember-v1)
+- The design direction is locked. This pass changes finish, not concept.
+- Folder: material is rendered once per size into bitmaps (`FolderPlastic.kt`) and then only copied, so frames need no blur or blend mode. Receive has its own open folder (`ReceiveFolder.kt`).
+- Type: monospace is for data only (`Fact`). Sentences use `Note`, labels use `EmberType.label`.
+- Activity: `TransferSlip.kt`. The form follows what is known: whole, torn (confirmed opening only), faded, stamped, or a broken outline.
+- Words: "Take it back" became "Cancel transfer", because nothing comes back from a device that already opened it.
+- `FilmTest.kt` films the demo frame by frame when `EMBER_FILM_DIR` is set.
+- Dependency advisories: `docs/security/dependency-advisories-2026-12.md`. The updates are on `claude/security-deps`, not merged.
 ```
 
 ---
