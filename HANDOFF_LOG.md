@@ -4,7 +4,7 @@ This document tracks current progress and handoffs. See `docs/EMBER_BUILD_GUIDE.
 
 ## CURRENT STATE
 
-- 2026-12-27: Ember v1 Phase 0 and the Phase 1 interface are on branch `claude/ember-v1` (see the dated entry in the build guide). Waiting for the owner to review the interface before more backend work. Several flows are demo only and are listed there.
+- 2026-12-27: Ember v1 Phase 0 and the Phase 1 interface are on branch `claude/ember-v1` (see the dated entry in the build guide). Phase 1.5 (refinement and emulator run) is done as well. Waiting for the owner to review it before any backend work. Several flows are demo only and are listed there.
 - Scope: UI Redesign & Hindi removal. Hindi dropped by owner decision, 22 Nov 2026.
 - Branch: `ui-redesign`, branched from `origin/main` at `93a683b`.
 - Previous scope: M11 Android finish: legal acceptance, languages, accessibility, privacy/network verification, low-end device checks, and expiry timer integration.

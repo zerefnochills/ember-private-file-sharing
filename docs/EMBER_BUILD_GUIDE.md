@@ -965,6 +965,10 @@ Entries:
 - Words: "Take it back" became "Cancel transfer", because nothing comes back from a device that already opened it.
 - `FilmTest.kt` films the demo frame by frame when `EMBER_FILM_DIR` is set.
 - Dependency advisories: `docs/security/dependency-advisories-2026-12.md`. The updates are on `claude/security-deps`, not merged.
+- Run on emulators without hardware acceleration: Android 11 (API 30, all 24 instrumentation tests, 0 failures, with a local relay) and Android 12 (API 31, launch screen and keyboard only). Not run on a physical phone.
+- Found on the emulator and fixed: covers that started late or ended early, expiry changed by scrolling across the ruler, files refused when no size was reported, covers lost by going back.
+- Known and open: a hairline can show along a ticket's perforation at some screen sizes. TalkBack, the camera, haptics and frame rate need a physical phone.
+- Exact next step: the owner reviews Phase 1.5. No backend work before that.
 ```
 
 ---
