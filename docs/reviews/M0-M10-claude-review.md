@@ -43,7 +43,7 @@ Also corrected: ADR 0006 claimed a "formally verified state machine". The thread
 | O4 | Medium | Reports stored in plaintext JSON. [RESOLVED in backend review] Encrypted at rest using reviewer public key (sealed box), with CLI commands to generate keys and decrypt. |
 | O5 | Medium | Admin endpoints share the public listener. [RESOLVED in backend review] Added optional `--admin-listen` socket address flag to serve admin endpoints on an isolated interface. |
 | O6 | Medium | Single-instance assumptions: claim lock, rate limiter and PoW replay cache are in process memory. Horizontal scaling needs shared state and an atomic claim operation in the store. |
-| O7 | Medium | The web receiver is a committed 545 KB bundle (with embedded WASM). Add a reproducible build in CI and publish its hash. The trust limits in threat T3a still apply. |
+| O7 | Medium | The web receiver is a committed 545 KB bundle (with embedded WASM). [RESOLVED 2026-12-27] CI rebuilds it, fails if it differs from the committed copy, and prints its SHA-256. The trust limits in threat T3a still apply. |
 | O8 | Medium | **Test hooks in the public API.** [RESOLVED in backend review] Gated `wrap_key_with_injected` and `encrypt_drop_*_with_header` behind the `test-hooks` Cargo feature. |
 | O9 | Medium | Android gaps recorded by the Android agent: M11 not started, cross-process resume, low-memory testing, physical camera and file-picker QA, the real-server test is not part of the default gate. No `https://` app link (deep link) is declared in the manifest; links are opened via share, paste or QR. |
 | O10 | Low | `check_banned_words` and CI hygiene job paths aligned. [RESOLVED in backend review] Scripts and CI now run the exact same scanner with all banned words. |

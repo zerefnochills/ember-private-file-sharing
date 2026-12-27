@@ -44,26 +44,33 @@ sha256sum target/release/ember target/release/ember-server target/release/ember-
 
 ### 3.1 Pinned Android Toolchain
 * **Java Development Kit (JDK):** OpenJDK 17.0.10+
-* **Android SDK:** Platform 35, Build-Tools 35.0.0
-* **Android NDK:** r28 (28.0.12433566)
+* **Android SDK:** Platform 37, Build-Tools 37.0.0
+* **Android NDK:** 28.2.13676358
 * **Gradle:** 9.6.0 via official wrapper
 * **Android Gradle Plugin (AGP):** 9.5.0
 * **Kotlin:** 2.4.10
 
 ### 3.2 Compilation Step
 
-1. **Build Native Shared Libraries (`libember_android_ffi.so`):**
+1. **Build Native Shared Libraries (`libember_android_bindings.so`):**
    ```bash
-   cd android
    # Windows:
-   powershell -ExecutionPolicy Bypass -File ./build-native.ps1
-   # Linux / macOS:
-   ./build-native.sh
+   powershell -ExecutionPolicy Bypass -File android/build-native.ps1
+
+   # Linux / macOS, from the repository root (same steps as scripts/check-android.sh):
+   cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+     -o android/app/src/main/jniLibs build --manifest-path android-bindings/Cargo.toml --release
+   cargo run --manifest-path android-bindings/Cargo.toml --features cli \
+     --bin uniffi-bindgen -- generate \
+     target/aarch64-linux-android/release/libember_android_bindings.so \
+     --language kotlin --no-format --out-dir android/app/build/generated/uniffi/kotlin \
+     --config android-bindings/uniffi.toml
    ```
    This compiles native binaries for `arm64-v8a`, `armeabi-v7a`, and `x86_64` and places them into `app/src/main/jniLibs/`.
 
 2. **Assemble Unsigned APK:**
    ```bash
+   cd android
    ./gradlew assembleRelease --no-daemon -Dorg.gradle.project.android.enableR8=true
    ```
 
@@ -78,3 +85,19 @@ apkdiff official-release.apk app/build/outputs/apk/release/app-release-unsigned.
 diffoscope official-release.apk app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 Any divergence in output must be traceable exclusively to APK signing blocks (`META-INF/*.RSA` and `META-INF/*.SF`).
+
+---
+
+## 4. Verifying the Web Receiver Bundle
+
+The relay embeds the committed files in `web-receiver/dist/`. Rebuild them from the locked dependencies and compare:
+
+```bash
+cd web-receiver
+npm ci
+npm run build
+git diff --exit-code -- dist
+sha256sum dist/app.js dist/index.html dist/style.css
+```
+
+No diff means the bundle matches its source. CI runs the same check and prints the hashes. To check a running relay, compare those hashes with the files it serves at `/app.js`, `/` and `/style.css`. This shows what the relay served you, not what it serves to someone else (threat T3a).

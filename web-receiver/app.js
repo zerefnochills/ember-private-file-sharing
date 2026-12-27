@@ -12,6 +12,9 @@ import {
 let sodiumInstance = null;
 let parsedLinkData = null;
 let remoteBlobMetadata = null;
+// Claim held for a burn drop: { blobId, token }. Kept across retries, because the
+// relay rejects a second claim and deletes the drop if this one never finishes.
+let heldClaim = null;
 
 // DOM Elements
 const views = {
@@ -181,8 +184,9 @@ async function handleDownloadAndDecrypt() {
     el.progressFill.style.width = '0%';
     el.progressText.textContent = '0%';
 
-    let claimToken = null;
-    if (remoteBlobMetadata.burn) {
+    const blobId = parsedLinkData.blobId;
+    let claimToken = heldClaim?.blobId === blobId ? heldClaim.token : null;
+    if (remoteBlobMetadata.burn && !claimToken) {
         el.progressStatus.textContent = 'Claiming burn-after-view drop...';
         try {
             const claimRes = await fetch(`/v1/blobs/${parsedLinkData.blobId}/claim`, {
@@ -199,6 +203,7 @@ async function handleDownloadAndDecrypt() {
             }
             const claimData = await claimRes.json();
             claimToken = claimData.claim;
+            heldClaim = { blobId, token: claimToken };
         } catch (err) {
             showError('Claim Failed', err.message);
             return;
@@ -207,6 +212,7 @@ async function handleDownloadAndDecrypt() {
 
     // Download parts sequentially
     const totalParts = remoteBlobMetadata.parts;
+    const partHeaders = claimToken ? { 'X-Claim': claimToken } : {};
     const downloadedParts = [];
     let totalDownloadedBytes = 0;
 
@@ -217,7 +223,9 @@ async function handleDownloadAndDecrypt() {
         el.progressText.textContent = `${percent}%`;
 
         try {
-            const partRes = await fetch(`/v1/blobs/${parsedLinkData.blobId}/parts/${partNum}`);
+            const partRes = await fetch(`/v1/blobs/${parsedLinkData.blobId}/parts/${partNum}`, {
+                headers: partHeaders
+            });
             if (!partRes.ok) {
                 throw new Error(`Failed to download part ${partNum} (HTTP ${partRes.status})`);
             }
@@ -271,8 +279,8 @@ async function handleDownloadAndDecrypt() {
             });
             burnConfirmed = finishRes.ok;
         } catch {
-            // Non-fatal if network drops at finish; the claim timeout sweeper
-            // will release the claim, but deletion was not confirmed here.
+            // Non-fatal if network drops at finish; the relay deletes the drop
+            // when the claim expires, but deletion was not confirmed here.
         }
     }
 

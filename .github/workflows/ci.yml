@@ -58,6 +58,18 @@ jobs:
           npm ci
           npm test
           npm run build
+      - name: Committed bundle matches its source
+        working-directory: web-receiver
+        run: |
+          if ! git diff --exit-code --stat -- dist; then
+            echo "web-receiver/dist is stale: run npm run build and commit the result"; exit 1; fi
+          sha256sum dist/app.js dist/index.html dist/style.css | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Open real share links in Chrome
+        run: |
+          cargo build --locked -p ember-server -p ember-cli
+          npm --prefix web-receiver run test:e2e
 
   hygiene:
     runs-on: ubuntu-latest

@@ -155,6 +155,10 @@ cd web-receiver
 npm install
 npm test        # runs the shared test vectors
 npm run build   # bundles the static receive-only page
+
+# Opens real share links in Chrome against a local relay
+cargo build -p ember-server -p ember-cli
+npm run test:e2e
 ```
 
 </details>

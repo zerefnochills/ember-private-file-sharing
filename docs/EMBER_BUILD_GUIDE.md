@@ -910,6 +910,20 @@ Entries:
   - `scripts/pre-push-check.ps1`: Clean pass ("READY TO PUSH").
 - Known issues / TODO for next agent: Android agent (Codex) can perform "CLI sends text, app receives it" and "app sends text, CLI receives it" interop testing with `ember send --text` and `ember receive`.
 - Exact next step: Review PR for `cli-text-and-ci` into `main`. Do not push. Do not start M11 without owner direction.
+
+### 2026-12-27, Claude, web receiver fix A-4 and review item O7 (branch claude/web-receiver-fix)
+- Status: done, except the Android-side harness re-run, which needs an emulator.
+- What changed:
+  - `web-receiver/index.html`: absolute asset paths. Share links at `/d/<id>` could not load the script or stylesheet, so no drop opened in a browser from its link.
+  - `web-receiver/app.js`: sends `X-Claim` when downloading parts of a burn drop, and keeps the claim for a retry. Before, every burn drop failed with `401` and was deleted when the claim expired.
+  - `web-receiver/e2e/browser-test.js` (new, `npm run test:e2e`): opens real share links in headless Chrome against `ember-server`. Asserts that the fragment never leaves the browser and that opening the page does not burn the drop. Adds the dev dependency `playwright-core` (Apache-2.0); nothing new ships in the page.
+  - `server/tests/server_tests.rs`: the drop page must reference absolute asset paths.
+  - `.github/workflows/ci.yml`: runs the browser test, fails on a stale bundle, and prints the bundle hashes (O7).
+  - `docs/distribution/reproducible-builds.md`: web bundle section; corrected the Android SDK, NDK and library names and a reference to a script that does not exist.
+- Decisions made: none that need an ADR.
+- Tests run and results: `cargo fmt`, `clippy -D warnings`, `cargo test --workspace`, 14 web vectors and 5 browser tests passed. No Android build was run: the SDK was not available. The corrected Android build steps were copied from `scripts/check-android.sh` and not executed.
+- Known issues / TODO for next agent: M11 stays open for the live-relay network proof and the owner manual checks in `HANDOFF_LOG.md`. Branch `ui-redesign` (drops Hindi) is not merged, so `main` still has Hindi. O6 (horizontal scaling) is open.
+- Exact next step: owner runs `python android/scripts/m10-android-to-cli.py` with the API 34 emulator, then decides whether to merge `ui-redesign`.
 ```
 
 ---

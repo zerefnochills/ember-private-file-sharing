@@ -6,13 +6,15 @@
   "type": "module",
   "scripts": {
     "test": "node test-vectors.js",
-    "build": "node build.js"
+    "build": "node build.js",
+    "test:e2e": "node e2e/browser-test.js"
   },
   "license": "AGPL-3.0",
   "dependencies": {
     "libsodium-wrappers-sumo": "^0.8.4"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.63.0"
   }
 }

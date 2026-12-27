@@ -1510,6 +1510,10 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     );
     let body_drop = String::from_utf8(response_bytes(res_drop).await).unwrap();
     assert!(body_drop.contains("Ember — Drop Receiver"));
+    // Relative asset paths would resolve to /d/app.js here, which matches the
+    // drop route and returns HTML that the browser refuses to run (A-4).
+    assert!(body_drop.contains(r#"src="/app.js""#));
+    assert!(body_drop.contains(r#"href="/style.css""#));
 
     // 3. GET /style.css serves CSS
     let req_css = Request::builder()
