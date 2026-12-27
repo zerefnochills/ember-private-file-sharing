@@ -933,17 +933,18 @@ Entries:
 - Exact next step: owner runs `python android/scripts/m10-android-to-cli.py` with the API 34 emulator, then decides whether to merge `ui-redesign`.
 
 ### 2026-12-27, Claude, UI redesign (branch claude/ui-redesign, on top of ui-redesign and claude/web-receiver-fix)
-- Status: built and tested on the JVM; not run on a device or emulator. The owner wants a different look and is sending references.
+- Status: built and tested on the JVM; not run on a device or emulator. The look follows two references from the owner: a habit app with a mascot and a dark app with cards and a floating bar.
 - What changed:
   - Android: home screen with separate actions (message, photo or video, file, scan, paste), one screen per task, theme, app icon, dark mode, edge-to-edge layout. The relay address and test vectors moved to the menu; vectors show in debug builds only.
+  - The mascot in `EmberBuddy.kt` shows the time a drop has left: its flame shrinks each hour, and it is a sleeping coal once the drop is gone.
   - Expiry is now chosen in the app, 1 to 12 hours. It was a fixed hour that the app never mentioned; the default is now 12 hours, as in the CLI.
   - One "Open drop" action for text and files (`DropReceiver`); a file found behind a text attempt reuses the same claim.
   - New: sent drops can be checked and taken back (`SentDrops`). Stored on the device without key, content or name, until expiry.
   - New: photos, files and text can be shared into Ember from other apps.
   - Fixed: opening a thread crashed the app (nested vertical scrolling). Cancelling the save dialog deleted the received file. App data was included in device-to-device transfer.
-  - Web receiver: same design; a wrong passphrase is corrected in place; `unsafe-inline` removed from the CSP; fonts served by the relay.
+  - Web receiver: redesigned with an earlier look (12 matches) that still has to be brought in line with the app; a wrong passphrase is corrected in place; `unsafe-inline` removed from the CSP; fonts served by the relay.
 - Tests run and results: 42 Android JVM tests (2 against a local `ember-server` through `EMBER_TEST_RELAY`), lint, dependency scan, R8 release build, server tests and 5 browser tests passed. Instrumentation tests were updated and compile, but were not run.
-- Exact next step: owner sends visual references; then run `scripts/check-android.sh` with the API 34 emulator.
+- Exact next step: owner confirms the look; port it to the web receiver; then run `scripts/check-android.sh` with the API 34 emulator.
 ```
 
 ---

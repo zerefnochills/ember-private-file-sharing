@@ -147,7 +147,7 @@ class RustBridgeInstrumentedTest {
         fun text(id: Int) = composeRule.activity.getString(id)
         fun isShown(id: Int) = composeRule.onAllNodesWithText(text(id)).fetchSemanticsNodes().isNotEmpty()
         assertSecureWindow()
-        composeRule.onNodeWithText(text(R.string.home_paste)).performScrollTo().performClick()
+        composeRule.onNodeWithText(text(R.string.home_paste)).performClick()
         assertSecureWindow()
         assertTrue(isShown(R.string.action_scan_qr))
         assertTrue(isShown(R.string.action_check_link))

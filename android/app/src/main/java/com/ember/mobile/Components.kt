@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,10 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -62,14 +67,21 @@ fun ScreenFrame(
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (onBack == null) 20.dp else 6.dp, end = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = if (onBack == null) 20.dp else 14.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onBack != null) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    FilledIconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(48.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
                         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.action_back))
                     }
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(12.dp))
                 }
                 Text(
                     title,
@@ -98,8 +110,8 @@ fun ScreenFrame(
 }
 
 @Composable
-private fun NoticeLine(notice: Notice) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun NoticeLine(notice: Notice, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (notice.busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = MaterialTheme.colorScheme.surfaceContainer)
         }
@@ -112,44 +124,56 @@ private fun NoticeLine(notice: Notice) {
     }
 }
 
-/** The matchbox: the one loud element on a screen. */
+/** The card at the top of a screen: what is going on, told by Ember. */
 @Composable
-fun MatchBox(
+fun BuddyCard(
     title: String,
+    hours: Int,
     modifier: Modifier = Modifier,
-    note: String? = null,
-    hours: Int? = null,
     timeLeft: String? = null,
-    compact: Boolean = false,
 ) {
-    Column(
-        modifier.fillMaxWidth()
-            .background(Marigold, MaterialTheme.shapes.medium)
-            .padding(horizontal = 20.dp, vertical = if (compact) 16.dp else 22.dp),
-    ) {
-        Text(
-            title,
-            Modifier.semantics { heading() },
-            color = Indigo,
-            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
-        )
-        note?.let {
-            Text(it, Modifier.padding(top = 8.dp), color = Indigo, style = MaterialTheme.typography.bodyMedium)
-        }
-        hours?.let { Matches(it, Modifier.padding(top = if (compact) 14.dp else 20.dp)) }
-        timeLeft?.let {
-            Text(it, Modifier.padding(top = 8.dp), color = Indigo, style = MaterialTheme.typography.titleSmall)
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, colors.tertiaryContainer, colors.onTertiaryContainer) {
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    Modifier.weight(1f).padding(end = 12.dp).semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+                EmberBuddy(hours, Modifier.width(98.dp))
+            }
+            if (hours > 0) HourStrip(hours, Modifier.padding(top = 14.dp))
+            timeLeft?.let { Text(it, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall) }
         }
     }
+}
+
+/** A small rounded status, such as the time a drop has left. */
+@Composable
+fun Chip(text: String, lit: Boolean, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier
+            .background(if (lit) Flame else Coal.copy(alpha = 0.3f), CircleShape)
+            .padding(horizontal = 11.dp, vertical = 5.dp),
+        color = if (lit) Cocoa else MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+    )
 }
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true, @DrawableRes icon: Int? = null) {
     Button(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
     ) { ButtonLabel(text, icon) }
 }
 
@@ -157,10 +181,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true, @D
 fun SecondaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true, @DrawableRes icon: Int? = null) {
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+        shape = CircleShape,
+        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
     ) { ButtonLabel(text, icon, MaterialTheme.colorScheme.onSurface) }
 }
 
@@ -176,41 +200,44 @@ private fun ButtonLabel(text: String, @DrawableRes icon: Int?, color: Color = Co
     Text(text, color = color, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
 }
 
-/** A big home-screen button. */
+/** A big home-screen button with its icon in a circle. */
 @Composable
 fun ActionTile(
     text: String,
     @DrawableRes icon: Int,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     container: Color,
     content: Color,
-    border: BorderStroke? = null,
-    stacked: Boolean = false,
+    modifier: Modifier = Modifier,
+    note: String? = null,
     enabled: Boolean = true,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        color = container,
-        contentColor = content,
-        border = border,
-    ) {
-        if (stacked) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(painterResource(icon), null, Modifier.size(30.dp))
-                Text(text, style = MaterialTheme.typography.labelLarge)
+    val badge = @Composable {
+        Box(Modifier.size(50.dp).background(Cream.copy(alpha = 0.8f), CircleShape), Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(26.dp), tint = Cocoa)
+        }
+    }
+    val label = @Composable {
+        Column {
+            Text(text, style = MaterialTheme.typography.titleMedium)
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+    Surface(onClick, modifier, enabled, MaterialTheme.shapes.large, container, content) {
+        // Large system text does not fit beside the icon in a half-width tile.
+        if (note == null && LocalDensity.current.fontScale > 1.3f) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                badge()
+                label()
             }
         } else {
             Row(
-                Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.heightIn(min = 84.dp).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(painterResource(icon), null, Modifier.size(28.dp))
-                Text(text, style = MaterialTheme.typography.labelLarge)
+                badge()
+                label()
             }
         }
     }

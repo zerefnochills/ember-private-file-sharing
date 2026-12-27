@@ -65,7 +65,7 @@ class DropLogicTest {
     }
 
     @Test
-    fun matchesRoundHoursUpAndStayWithinTwelve() {
+    fun hoursLeftRoundsUpAndStaysWithinTwelve() {
         assertEquals(0, hoursLeft(100, 100))
         assertEquals(0, hoursLeft(50, 100))
         assertEquals(1, hoursLeft(101, 100))

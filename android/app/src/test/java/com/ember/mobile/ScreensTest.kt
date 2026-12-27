@@ -80,7 +80,13 @@ class ScreensTest {
         val text = "Meet at the north gate, 6:40. Bring the signed copies."
         val link = "https://relay.example.org/d/AAAAAAAAAAAAAAAAAAAAAA#AQBF_9Uu5ZEwNj8dmhNnO_nLUBAH2i-7hdtk6kNHYUELFw"
         draw("terms") { TermsAcceptanceScreen({}, {}, {}) }
-        draw("home") { HomeScreen(null, 2, true, {}, {}, {}, {}, {}, {}, {}) }
+        draw("home") {
+            HomeScreen(
+                null, listOf(drop, drop.copy(blobId = "B", isFile = true, expiresAt = now + 40_000), drop.copy(blobId = "C")),
+                mapOf("C" to SentDropState.Gone), now, true, {}, {}, {}, {}, {}, {}, {},
+            )
+        }
+        draw("home-empty") { HomeScreen(null, emptyList(), emptyMap(), now, true, {}, {}, {}, {}, {}, {}, {}) }
         draw("message") {
             MessageScreen(text, {}, SendOptions(hours = 5, opensOnce = true, locked = true, passphrase = "abc"), {}, null, false, {}, {})
         }
@@ -102,8 +108,8 @@ class ScreensTest {
             LinkScreen(link, {}, false, false, "", {}, false, {}, Notice(app.getString(R.string.error_missing_drop), isError = true), false, {}, {}, {})
         }
         draw("drop") { DropScreen(true, 5, "4 h 59 min left", null, false, {}, {}, {}, {}, {}) }
-        draw("opened-text") { OpenedScreen(text, null, "", true, false, null, false, {}, {}, {}, {}, {}) }
-        draw("opened-file") { OpenedScreen(null, "site-photo.jpg", "2.4 MB", false, false, null, false, {}, {}, {}, {}, {}) }
+        draw("opened-text") { OpenedScreen(text, null, "", true, 5, "", false, null, false, {}, {}, {}, {}, {}) }
+        draw("opened-file") { OpenedScreen(null, "site-photo.jpg", "2.4 MB", false, 5, "4 h 59 min left", false, null, false, {}, {}, {}, {}, {}) }
         draw("chat") {
             ThreadScreen(
                 ThreadUiState(
@@ -125,15 +131,20 @@ class ScreensTest {
     @Test
     fun homeOffersEachActionAndOpensItsOwnScreen() {
         launchEmber()
-        for (action in listOf(R.string.home_message, R.string.home_photo, R.string.home_file, R.string.action_scan_qr, R.string.home_paste)) {
-            compose.onNodeWithText(string(action)).performScrollTo().assertIsDisplayed()
+        for (action in listOf(R.string.home_message, R.string.home_photo, R.string.home_file, R.string.nav_scan, R.string.home_paste, R.string.nav_sent)) {
+            compose.onNodeWithText(string(action)).assertIsDisplayed()
         }
         compose.onNodeWithText(string(R.string.home_message)).performScrollTo().performClick()
         compose.onNodeWithText(string(R.string.action_encrypt_send)).assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithText(string(R.string.field_send_text)).performTextInput("hello")
         compose.onNodeWithText(string(R.string.action_encrypt_send)).assertIsEnabled()
         compose.onNodeWithContentDescription(string(R.string.action_back)).performClick()
-        compose.onNodeWithText(string(R.string.home_paste)).performScrollTo().performClick()
+        compose.onNodeWithContentDescription(string(R.string.nav_new)).performClick()
+        compose.onNodeWithText(string(R.string.nav_scan)).assertExists()
+        compose.onAllNodesWithText(string(R.string.home_message))[1].performClick()
+        compose.onNodeWithText(string(R.string.action_encrypt_send)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.action_back)).performClick()
+        compose.onNodeWithText(string(R.string.home_paste)).performClick()
         compose.onNodeWithText(string(R.string.action_check_link)).assertIsDisplayed().assertIsNotEnabled()
     }
 
@@ -167,10 +178,10 @@ class ScreensTest {
     }
 
     @Test
-    fun matchesChooseHoursByTouchAndByAccessibilityService() {
+    fun hourStripChoosesHoursByTouchAndByAccessibilityService() {
         var hours by mutableStateOf(12)
-        compose.setContent { EmberTheme { Matches(hours) { hours = it } } }
-        val row = compose.onNodeWithContentDescription(string(R.string.matches_choose))
+        compose.setContent { EmberTheme { HourStrip(hours) { hours = it } } }
+        val row = compose.onNodeWithContentDescription(string(R.string.hours_choose))
         row.performTouchInput { down(Offset(width * 2.5f / 12, height / 2f)); up() }
         compose.runOnIdle { assertEquals(3, hours) }
         row.performTouchInput {

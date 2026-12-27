@@ -1,38 +1,35 @@
 package com.ember.mobile
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -48,71 +45,6 @@ data class SendOptions(
     val isComplete: Boolean get() = !locked || passphrase.isNotEmpty()
     val passphraseOrNull: String? get() = passphrase.takeIf { locked && it.isNotEmpty() }
     val ttlSeconds: Long get() = hours * 3_600L
-}
-
-@Composable
-fun HomeScreen(
-    notice: Notice?,
-    sentCount: Int,
-    enabled: Boolean,
-    menu: @Composable () -> Unit,
-    onMessage: () -> Unit,
-    onPhoto: () -> Unit,
-    onFile: () -> Unit,
-    onScan: () -> Unit,
-    onPaste: () -> Unit,
-    onSentList: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    ScreenFrame(stringResource(R.string.app_name), actions = { menu() }, notice = notice) {
-        MatchBox(
-            stringResource(R.string.home_title),
-            compact = true,
-            hours = MAX_DROP_HOURS,
-            timeLeft = stringResource(R.string.home_limit),
-        )
-        SectionTitle(stringResource(R.string.tab_send))
-        ActionTile(
-            stringResource(R.string.home_message), R.drawable.ic_message, onMessage,
-            Modifier.fillMaxWidth(), colors.primary, colors.onPrimary, enabled = enabled,
-        )
-        Row(Modifier.padding(top = 10.dp).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionTile(
-                stringResource(R.string.home_photo), R.drawable.ic_photo, onPhoto,
-                Modifier.weight(1f).fillMaxHeight(), colors.secondaryContainer, colors.onSecondaryContainer, stacked = true, enabled = enabled,
-            )
-            ActionTile(
-                stringResource(R.string.home_file), R.drawable.ic_file, onFile,
-                Modifier.weight(1f).fillMaxHeight(), colors.secondaryContainer, colors.onSecondaryContainer, stacked = true, enabled = enabled,
-            )
-        }
-        SectionTitle(stringResource(R.string.tab_receive))
-        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val border = BorderStroke(1.5.dp, colors.outline)
-            ActionTile(
-                stringResource(R.string.action_scan_qr), R.drawable.ic_scan, onScan,
-                Modifier.weight(1f).fillMaxHeight(), Color.Transparent, colors.onSurface, border, stacked = true, enabled = enabled,
-            )
-            ActionTile(
-                stringResource(R.string.home_paste), R.drawable.ic_paste, onPaste,
-                Modifier.weight(1f).fillMaxHeight(), Color.Transparent, colors.onSurface, border, stacked = true, enabled = enabled,
-            )
-        }
-        if (sentCount > 0) {
-            TextButton(onSentList, Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp), enabled) {
-                Text(stringResource(R.string.sent_list_open, sentCount))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        Modifier.padding(top = 24.dp, bottom = 10.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleMedium,
-    )
 }
 
 @Composable
@@ -138,7 +70,7 @@ fun MessageScreen(
             )
         },
     ) {
-        EmberTextField(message, onMessage, stringResource(R.string.field_send_text), enabled = !busy, minLines = 6)
+        EmberTextField(message, onMessage, stringResource(R.string.field_send_text), enabled = !busy, minLines = 5)
         SendOptionsEditor(options, onOptions, enabled = !busy)
     }
 }
@@ -189,7 +121,7 @@ fun FileScreen(
 fun FileCard(name: String, size: String) {
     Row(
         Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.large)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -204,24 +136,28 @@ fun FileCard(name: String, size: String) {
 
 @Composable
 private fun SendOptionsEditor(options: SendOptions, onChange: (SendOptions) -> Unit, enabled: Boolean) {
-    Column(
-        Modifier.padding(top = 20.dp).fillMaxWidth()
-            .background(Marigold, MaterialTheme.shapes.medium)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+    Surface(
+        Modifier.padding(top = 18.dp).fillMaxWidth(),
+        MaterialTheme.shapes.large,
+        MaterialTheme.colorScheme.tertiaryContainer,
+        MaterialTheme.colorScheme.onTertiaryContainer,
     ) {
-        Text(
-            pluralStringResource(R.plurals.lasts_hours, options.hours, options.hours),
-            color = Indigo,
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Spacer(Modifier.height(14.dp))
-        Matches(options.hours, onSelect = if (enabled) { hours -> onChange(options.copy(hours = hours)) } else null)
-        Text(
-            stringResource(R.string.matches_hint),
-            Modifier.padding(top = 8.dp),
-            color = Indigo,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        pluralStringResource(R.plurals.lasts_hours, options.hours, options.hours),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(stringResource(R.string.hours_hint), style = MaterialTheme.typography.bodySmall)
+                }
+                EmberBuddy(options.hours, Modifier.width(76.dp))
+            }
+            HourStrip(
+                options.hours, Modifier.padding(top = 8.dp),
+                onSelect = if (enabled) { hours -> onChange(options.copy(hours = hours)) } else null,
+            )
+        }
     }
     Spacer(Modifier.height(10.dp))
     SwitchRow(
@@ -263,7 +199,7 @@ fun SentScreen(
             SecondaryButton(stringResource(R.string.thread_start), onChat, !busy, R.drawable.ic_message)
         },
     ) {
-        MatchBox(
+        BuddyCard(
             stringResource(if (opensOnce) R.string.sent_title_once else R.string.sent_title),
             hours = hours,
             timeLeft = timeLeft,
@@ -298,7 +234,7 @@ private fun LinkQrCode(link: String) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = stringResource(R.string.qr_link_description),
-            modifier = Modifier.size(232.dp),
+            modifier = Modifier.clip(MaterialTheme.shapes.large).size(224.dp),
             contentScale = ContentScale.Fit,
             filterQuality = FilterQuality.None,
         )

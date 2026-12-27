@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
@@ -80,34 +83,40 @@ fun ThreadScreen(
                         onSend(draft)
                         draft = ""
                     },
-                    modifier = Modifier.size(54.dp),
+                    modifier = Modifier.size(56.dp),
                     enabled = state.sessionReady && draft.isNotBlank() && byteCount <= limit,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = CircleShape,
                 ) { Icon(painterResource(R.drawable.ic_send), stringResource(R.string.thread_send)) }
             }
         },
     ) {
-        Column(
-            Modifier.fillMaxWidth().background(Marigold, MaterialTheme.shapes.medium)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+        Surface(
+            Modifier.fillMaxWidth(), MaterialTheme.shapes.large,
+            MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer,
         ) {
-            Text(
-                stringResource(
-                    R.string.thread_peer_handle,
-                    state.peerHandle.ifBlank { stringResource(R.string.thread_waiting_handle) },
-                ),
-                color = Indigo,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            if (state.localHandle.isNotBlank()) {
-                Text(stringResource(R.string.thread_local_handle, state.localHandle), color = Indigo)
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(
+                            R.string.thread_peer_handle,
+                            state.peerHandle.ifBlank { stringResource(R.string.thread_waiting_handle) },
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (state.localHandle.isNotBlank()) {
+                        Text(stringResource(R.string.thread_local_handle, state.localHandle), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(
+                        state.expiryEpochSeconds?.let { timeLeft(it.toLong(), nowSeconds) }
+                            ?: stringResource(R.string.thread_expiry_unavailable),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
+                EmberBuddy(
+                    state.expiryEpochSeconds?.let { hoursLeft(it.toLong(), nowSeconds) } ?: MAX_DROP_HOURS,
+                    Modifier.width(62.dp),
+                )
             }
-            Text(
-                state.expiryEpochSeconds?.let { timeLeft(it.toLong(), nowSeconds) }
-                    ?: stringResource(R.string.thread_expiry_unavailable),
-                color = Indigo,
-                style = MaterialTheme.typography.titleSmall,
-            )
         }
         ReportAndBlock(enabled = true, onReport, onBlock)
         Column(
@@ -136,9 +145,9 @@ private fun MessageBubble(message: ThreadUiMessage) {
         Text(message.senderHandle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         Text(
             message.text,
-            Modifier.background(if (message.mine) colors.primary else colors.surfaceContainer, MaterialTheme.shapes.medium)
+            Modifier.background(if (message.mine) colors.primaryContainer else colors.surfaceContainer, MaterialTheme.shapes.medium)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
-            color = if (message.mine) colors.onPrimary else colors.onSurface,
+            color = if (message.mine) colors.onPrimaryContainer else colors.onSurface,
             style = MaterialTheme.typography.bodyLarge,
         )
     }

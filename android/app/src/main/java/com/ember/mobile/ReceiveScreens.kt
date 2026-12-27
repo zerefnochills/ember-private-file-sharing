@@ -1,6 +1,5 @@
 package com.ember.mobile
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,10 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 
 @Composable
 fun LinkScreen(
@@ -113,7 +111,7 @@ fun DropScreen(
             SecondaryButton(stringResource(R.string.thread_join), onChat, !busy, R.drawable.ic_message)
         },
     ) {
-        MatchBox(
+        BuddyCard(
             stringResource(if (opensOnce) R.string.drop_opens_once else R.string.drop_waiting),
             hours = hours,
             timeLeft = timeLeft,
@@ -130,13 +128,15 @@ fun DropScreen(
     }
 }
 
-/** An opened drop: the message or file sits in the tray that slid out of the box. */
+/** An opened drop, with its message or file. */
 @Composable
 fun OpenedScreen(
     message: String?,
     fileName: String?,
     fileSize: String,
     opensOnce: Boolean,
+    hours: Int,
+    timeLeft: String,
     saved: Boolean,
     notice: Notice?,
     busy: Boolean,
@@ -158,7 +158,7 @@ fun OpenedScreen(
             SecondaryButton(stringResource(R.string.thread_join), onChat, !busy, R.drawable.ic_message)
         },
     ) {
-        MatchBox(
+        BuddyCard(
             stringResource(
                 when {
                     message != null -> R.string.message_title
@@ -166,24 +166,18 @@ fun OpenedScreen(
                     else -> R.string.file_title
                 },
             ),
-            Modifier.zIndex(1f),
-            hours = if (opensOnce) 0 else null,
-            timeLeft = if (opensOnce) stringResource(R.string.relay_deleted) else null,
+            hours = if (opensOnce) 0 else hours,
+            timeLeft = if (opensOnce) stringResource(R.string.relay_deleted) else timeLeft,
         )
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp).offset(y = (-4).dp)
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainer,
-                    RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp),
-                )
-                .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 20.dp),
-        ) {
-            if (message != null) {
-                SelectionContainer { Text(message, style = MaterialTheme.typography.bodyLarge) }
-            } else {
-                Text(fileName.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                Text(fileSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        if (message != null) {
+            Surface(
+                Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                SelectionContainer { Text(message, Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge) }
             }
+        } else {
+            FileCard(fileName.orEmpty(), fileSize)
         }
         Spacer(Modifier.height(14.dp))
         ReportAndBlock(!busy, onReport, onBlock)

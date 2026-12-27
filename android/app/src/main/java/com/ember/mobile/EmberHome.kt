@@ -394,7 +394,9 @@ fun EmberHome(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSh
         when (screen) {
             Screen.Home -> HomeScreen(
                 notice = notice,
-                sentCount = sentList.size,
+                drops = sentList,
+                states = sentStates,
+                nowSeconds = now,
                 menu = {
                     HomeMenu(
                         onRelay = { showRelayDialog = true },
@@ -555,6 +557,8 @@ fun EmberHome(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSh
                 fileName = verifiedFile?.metadata?.name?.safeSuggestedFileName(),
                 fileSize = verifiedFile?.let { Formatter.formatShortFileSize(context, it.metadata.size.toLong()) }.orEmpty(),
                 opensOnce = prepared?.metadata?.burn == true,
+                hours = prepared?.let { hoursLeft(it.metadata.expiresAt.toLong(), now) } ?: 0,
+                timeLeft = prepared?.let { timeLeft(it.metadata.expiresAt.toLong(), now) }.orEmpty(),
                 saved = fileSaved,
                 notice = notice,
                 busy = busy,

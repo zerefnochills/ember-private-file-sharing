@@ -1,7 +1,5 @@
 <resources>
     <string name="app_name">Ember</string>
-    <string name="tab_send">Send</string>
-    <string name="tab_receive">Receive</string>
     <string name="field_relay_host">Relay address</string>
     <string name="field_send_text">Write a message</string>
     <string name="field_send_passphrase">Passphrase</string>
@@ -125,9 +123,8 @@
     <string name="report_cancel">Review report</string>
     <string name="report_confirm_send">Confirm and send</string>
     <string name="thread_report_preview">Selected thread messages (%1$d characters max)</string>
-    <!-- One match stands for one hour. -->
-    <string name="matches_left">Time left</string>
-    <string name="matches_choose">How long the drop lasts</string>
+    <string name="hours_left">Time left</string>
+    <string name="hours_choose">How long the drop lasts</string>
     <plurals name="hours">
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
@@ -151,7 +148,7 @@
     <string name="drop_locked">The sender locked it with a passphrase.</string>
     <string name="drop_once_warning">It is deleted from the relay as soon as you open it. Be ready to read or save it now.</string>
     <string name="action_open_drop">Open drop</string>
-    <string name="message_title">Here is your message</string>
+    <string name="message_title">Your message</string>
     <string name="file_title">Your file is ready</string>
     <string name="menu_more">More options</string>
     <string name="menu_relay">Relay address</string>
@@ -161,18 +158,17 @@
     <string name="action_back">Back</string>
     <string name="action_done">Done</string>
     <string name="home_title">Send it once. Only they can open it.</string>
-    <string name="home_limit">Every drop is gone within 12 hours</string>
+    <string name="home_limit">Gone within 12 hours.</string>
     <string name="home_message">Message</string>
-    <string name="home_photo">Photo or video</string>
+    <string name="home_photo">Photo</string>
     <string name="home_file">File</string>
-    <string name="home_paste">Paste a link</string>
-    <string name="matches_hint">Tap or slide along the matches to choose.</string>
+    <string name="home_paste">Open link</string>
+    <string name="hours_hint">Slide to choose. A smaller flame means less time.</string>
     <string name="qr_hint">They can scan this, or you can share the link.</string>
     <string name="scan_hint">Point the camera at an Ember QR code.</string>
     <string name="relay_deleted">The relay has deleted this drop.</string>
     <string name="drop_gone_warning">If you did not open it yourself, tell the sender. Someone else may have used the link.</string>
     <string name="sent_list_title">Sent drops</string>
-    <string name="sent_list_open">Sent drops (%1$d)</string>
     <string name="sent_list_empty">Nothing here. Drops you send stay listed until their time runs out.</string>
     <string name="sent_list_note">Ember keeps this list on your phone only, without the link, the message or the file name. Entries disappear when the drop expires.</string>
     <string name="sent_state_unopened">Not opened yet</string>
@@ -193,4 +189,14 @@
     <string name="action_leave">Delete and leave</string>
     <string name="action_stay">Stay</string>
     <string name="sent_check_failed">Some drops could not be checked. Check your connection, then try again.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_scan">Scan</string>
+    <string name="nav_sent">Sent</string>
+    <string name="nav_new">New drop</string>
+    <string name="home_send">What are you sending?</string>
+    <string name="home_message_note">Write something private</string>
+    <string name="home_drops">Your drops</string>
+    <string name="home_drops_empty">Nothing sent yet. Drops wait here until their time runs out.</string>
+    <string name="chip_opened">Opened</string>
+    <string name="chip_gone">Gone</string>
 </resources>
