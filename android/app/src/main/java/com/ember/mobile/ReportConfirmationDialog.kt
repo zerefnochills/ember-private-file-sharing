@@ -13,11 +13,16 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.ember.mobile.ui.LineField
 
 internal data class PendingReport(
     val host: String,
@@ -115,11 +120,8 @@ internal fun ReportDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.report_fields_notice))
-                EmberTextField(draft.reason, { onChange(draft.copy(reason = it.take(80))) }, stringResource(R.string.report_reason))
-                EmberTextField(
-                    draft.notes, { onChange(draft.copy(notes = it.take(2_000))) },
-                    stringResource(R.string.report_note), minLines = 2, maxLines = 4,
-                )
+                LineField(draft.reason, { onChange(draft.copy(reason = it.take(80))) }, stringResource(R.string.report_reason))
+                LineField(draft.notes, { onChange(draft.copy(notes = it.take(2_000))) }, stringResource(R.string.report_note), lines = 2)
                 if (canIncludeText) {
                     CheckRow(
                         stringResource(R.string.report_include_text, RelayClient.MAX_REPORT_TEXT_CHARS), draft.includeText,
@@ -166,5 +168,39 @@ internal fun ConfirmDialog(title: String, message: String, confirm: String, dism
         text = { Text(message) },
         confirmButton = { TextButton(onConfirm, Modifier.heightIn(min = 48.dp)) { Text(confirm) } },
         dismissButton = { TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text(dismiss) } },
+    )
+}
+
+/** Fill in, then confirm. Nothing is sent, and nothing optional is included, without both. */
+@Composable
+internal fun ReportFlow(
+    host: String,
+    targetId: String,
+    isThread: Boolean,
+    text: String,
+    key: String,
+    passphraseProtected: Boolean,
+    onDismiss: () -> Unit,
+    onSend: (PendingReport) -> Unit,
+) {
+    val reason = stringResource(R.string.default_report_reason)
+    var draft by remember { mutableStateOf(ReportDraft(reason)) }
+    var pending by remember { mutableStateOf<PendingReport?>(null) }
+    val ready = pending
+    if (ready != null) {
+        ReportConfirmationDialog(ready, onConfirm = { onSend(ready) }, onReview = { pending = null })
+        return
+    }
+    ReportDialog(
+        draft = draft, onChange = { draft = it }, canIncludeText = text.isNotBlank(), canIncludeKey = !passphraseProtected && key.isNotEmpty(),
+        passphraseProtected = passphraseProtected, enabled = true,
+        onContinue = {
+            pending = buildPendingReport(
+                host = host, targetId = targetId, targetType = if (isThread) "mailbox" else "blob", reason = draft.reason, notes = draft.notes.trim(),
+                decryptedText = text, availableLinkKey = key, passphraseProtected = passphraseProtected, isThread = isThread,
+                includeText = draft.includeText, includeKey = draft.includeKey,
+            )
+        },
+        onDismiss = onDismiss,
     )
 }

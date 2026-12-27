@@ -1,19 +1,16 @@
 package com.ember.mobile
 
 import android.content.Context
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,10 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -32,64 +27,55 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.ember.mobile.ui.BackBar
+import com.ember.mobile.ui.BlockButton
+import com.ember.mobile.ui.Display
+import com.ember.mobile.ui.EmberIcon
+import com.ember.mobile.ui.EmberIcons
+import com.ember.mobile.ui.EmberTheme
+import com.ember.mobile.ui.EmberType
+import com.ember.mobile.ui.Page
+import com.ember.mobile.ui.QuietAction
+import com.ember.mobile.ui.Rule
 
+/** First run: what Ember is in one sentence, then the terms. */
 @Composable
-fun TermsAcceptanceScreen(
-    onAccept: () -> Unit,
-    onContact: () -> Unit,
-    onPrivacy: () -> Unit,
-) {
+fun TermsAcceptanceScreen(onAccept: () -> Unit, onContact: () -> Unit, onPrivacy: () -> Unit) {
     var checked by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
+    val colors = EmberTheme.colors
     val terms = remember(context) { loadBundledDocument(context, "terms-of-use.md") }
 
-    ScreenFrame(
-        stringResource(R.string.terms_title),
-        bottom = {
+    Page(
+        actions = {
             Row(
-                Modifier.fillMaxWidth()
-                    .toggleable(checked, role = Role.Checkbox, onValueChange = { checked = it })
-                    .heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = { checked = it }).heightIn(min = 48.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
             ) {
-                Checkbox(checked = checked, onCheckedChange = null)
+                Box(Modifier.size(24.dp).border(1.6.dp, colors.ink), Alignment.Center) {
+                    if (checked) EmberIcon(EmberIcons.Check, null, size = 18.dp)
+                }
                 Text(stringResource(R.string.terms_accept_checkbox))
             }
-            PrimaryButton(stringResource(R.string.terms_accept_button), onAccept, enabled = checked)
+            BlockButton(stringResource(R.string.terms_accept_button), onAccept, enabled = checked)
         },
     ) {
-        Text(terms, style = MaterialTheme.typography.bodyMedium)
-        TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onPrivacy) {
-            Text(stringResource(R.string.privacy_policy))
-        }
-        TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onContact) {
-            Text(stringResource(R.string.contact_grievance))
-        }
+        EmberIcon(EmberIcons.Mark, null, Modifier.padding(top = 26.dp, bottom = 18.dp), 44.dp)
+        Display(stringResource(R.string.campaign))
+        Text(stringResource(R.string.first_run_note), Modifier.padding(top = 14.dp, bottom = 26.dp), color = colors.inkSoft)
+        Rule(colors.rule)
+        Text(stringResource(R.string.terms_title), Modifier.padding(top = 16.dp, bottom = 10.dp), style = EmberType.title)
+        Text(terms)
+        QuietAction(stringResource(R.string.settings_privacy), EmberIcons.Document, onPrivacy, Modifier.padding(top = 12.dp))
+        QuietAction(stringResource(R.string.settings_contact), EmberIcons.Message, onContact)
     }
 }
 
 @Composable
-fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val policy = remember(context) {
-        loadBundledDocument(context, "privacy-policy.md")
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.privacy_policy_title)) },
-        text = {
-            Column(modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
-                Text(policy, style = MaterialTheme.typography.bodyMedium)
-            }
-        },
-        confirmButton = {
-            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onDismiss) {
-                Text(stringResource(R.string.legal_close))
-            }
-        },
-    )
+fun DocumentScreen(title: String, asset: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val text = remember(context, asset) { loadBundledDocument(context, asset) }
+    Page(bar = { BackBar(title, onBack) }) { Text(text, Modifier.padding(top = 8.dp)) }
 }
 
 fun loadBundledDocument(context: Context, name: String): AnnotatedString =
@@ -97,7 +83,7 @@ fun loadBundledDocument(context: Context, name: String): AnnotatedString =
 
 /** Shows the bundled legal documents: headings, bullets and paragraphs, no other Markdown. */
 internal fun markdownToReadableText(markdown: String): AnnotatedString = buildAnnotatedString {
-    val heading = SpanStyle(fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+    val heading = SpanStyle(fontWeight = FontWeight.Bold)
     var blankBefore = true
     for (line in markdown.lineSequence().map { it.trim().removePrefix(">").trim() }) {
         // The document title is already the title of the screen.
@@ -114,7 +100,7 @@ internal fun markdownToReadableText(markdown: String): AnnotatedString = buildAn
             .replace(Regex("`([^`]+)`"), "$1")
         when {
             plain.startsWith("#") -> withStyle(heading) { append(plain.trimStart('#').trim()) }
-            plain.startsWith("- ") || plain.startsWith("* ") -> append("• ${plain.drop(2)}")
+            plain.startsWith("- ") || plain.startsWith("* ") -> append("\u2022 ${plain.drop(2)}")
             else -> append(plain)
         }
     }

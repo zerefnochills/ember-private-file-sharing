@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ember.mobile.ui.EmberTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,7 +49,7 @@ class M11AcceptanceInstrumentedTest {
 
         compose.onNodeWithText(compose.activity.getString(R.string.terms_title)).assertIsDisplayed()
         assertTrue(
-            compose.onAllNodes(hasText(compose.activity.getString(R.string.home_message)))
+            compose.onAllNodes(hasText(compose.activity.getString(R.string.action_message)))
                 .fetchSemanticsNodes().isEmpty(),
         )
         compose.onNodeWithText(compose.activity.getString(R.string.terms_accept_checkbox))
@@ -65,7 +66,7 @@ class M11AcceptanceInstrumentedTest {
             compose.activity.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
                 .getBoolean("terms_accepted_v1", false),
         )
-        compose.onNodeWithText(compose.activity.getString(R.string.home_message))
+        compose.onNodeWithText(compose.activity.getString(R.string.action_message))
             .performScrollTo().assertIsDisplayed()
     }
 
@@ -115,8 +116,8 @@ class M11AcceptanceInstrumentedTest {
                 .joinToString("") { it.text }
             assertEquals("Terms text was truncated at fontScale=$fontScale", termsText, semanticsText)
             compose.onNodeWithText(scaledContext.getString(R.string.terms_accept_button)).fetchSemanticsNode()
-            compose.onNodeWithText(scaledContext.getString(R.string.contact_grievance)).fetchSemanticsNode()
-            compose.onNodeWithText(scaledContext.getString(R.string.privacy_policy)).fetchSemanticsNode()
+            compose.onNodeWithText(scaledContext.getString(R.string.settings_contact)).fetchSemanticsNode()
+            compose.onNodeWithText(scaledContext.getString(R.string.settings_privacy)).fetchSemanticsNode()
 
             val allTextNodes = compose.onAllNodes(
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),

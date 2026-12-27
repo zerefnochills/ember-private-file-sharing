@@ -2,19 +2,17 @@ package com.ember.mobile
 
 import android.app.Application
 import android.content.Context
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,7 +20,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.ember.mobile.ui.DarkColors
+import com.ember.mobile.ui.EmberTheme
+import com.ember.mobile.ui.ExpiryRuler
+import com.ember.mobile.ui.LightColors
+import com.ember.mobile.ui.screens.ReceiptScreen
+import com.ember.mobile.ui.screens.UiTransfer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -33,10 +37,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.pow
 
-/** Draws the real screens on the JVM. Set EMBER_SCREENSHOT_DIR to keep a picture of each one. */
+/** Behaviour of the real app's screens, without the demo. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h740dp-xhdpi")
+@Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h780dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreensTest {
     @get:Rule val compose = createComposeRule()
@@ -46,160 +51,120 @@ class ScreensTest {
 
     @Before
     fun acceptTerms() {
-        app.getSharedPreferences("ember_app", Context.MODE_PRIVATE).edit().clear()
-            .putBoolean("terms_accepted_v1", true).commit()
+        app.getSharedPreferences("ember_app", Context.MODE_PRIVATE).edit().clear().putBoolean("terms_accepted_v1", true).commit()
         app.getSharedPreferences("ember_sent_drops", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
-    private var shown by mutableStateOf<@Composable () -> Unit>({})
-    private var dark by mutableStateOf(false)
-    private var fontScale by mutableStateOf(1f)
+    private fun launchEmber(incoming: IncomingShare? = null) = compose.setContent { EmberTheme { EmberApp(incoming) {} } }
 
-    /** Each screen is drawn in light, dark and with the largest system text size. */
-    private fun draw(name: String, content: @Composable () -> Unit) {
-        shown = content
-        dark = false
-        fontScale = 1f
-        shoot(compose, "$name-light")
-        dark = true
-        shoot(compose, "$name-dark")
-        dark = false
-        fontScale = 2f
-        shoot(compose, "$name-large")
-    }
+    private fun node(id: Int) = compose.onNodeWithText(app.getString(id))
+
+    private fun count(id: Int) = compose.onAllNodes(hasText(app.getString(id), substring = true)).fetchSemanticsNodes().size
 
     @Test
-    fun everyScreenDraws() {
-        compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                EmberTheme(dark) { shown() }
-            }
-        }
-        val drop = SentDrop("relay.example.org", "AAAAAAAAAAAAAAAAAAAAAA", "token", now + 5 * 3_600 - 60, true, false)
-        val text = "Meet at the north gate, 6:40. Bring the signed copies."
-        val link = "https://relay.example.org/d/AAAAAAAAAAAAAAAAAAAAAA#AQBF_9Uu5ZEwNj8dmhNnO_nLUBAH2i-7hdtk6kNHYUELFw"
-        draw("terms") { TermsAcceptanceScreen({}, {}, {}) }
-        draw("home") {
-            HomeScreen(
-                null, listOf(drop, drop.copy(blobId = "B", isFile = true, expiresAt = now + 40_000), drop.copy(blobId = "C", receipt = DropReceipt(DropState.Opened, now))),
-                now, true, {}, {}, {}, {}, {}, {}, {},
-            )
-        }
-        draw("home-empty") { HomeScreen(null, emptyList(), now, true, {}, {}, {}, {}, {}, {}, {}) }
-        draw("message") {
-            MessageScreen(text, {}, SendOptions(hours = 5, opensOnce = true, locked = true, passphrase = "abc"), {}, null, false, {}, {})
-        }
-        draw("message-busy") {
-            MessageScreen(text, {}, SendOptions(), {}, Notice("Uploading 1 of 2…", busy = true), true, {}, {})
-        }
-        draw("file") {
-            FileScreen("site-photo.jpg", "2.4 MB", "Removed hidden details from this JPEG: GPS, camera.", false, SendOptions(hours = 1), {}, null, false, {}, {})
-        }
-        draw("sent") { SentScreen(link, true, 5, "4 h 59 min left", null, false, {}, {}, {}, {}) }
-        draw("sent-list") {
-            SentListScreen(
-                listOf(drop, drop.copy(blobId = "B", isFile = true, receipt = DropReceipt(DropState.OpeningLapsed, now))),
-                now, null, false, {}, {}, {}, {},
-            )
-        }
-        draw("link") { LinkScreen(link, {}, false, true, "", {}, false, {}, null, false, {}, {}, {}) }
-        draw("link-error") {
-            LinkScreen(link, {}, false, false, "", {}, false, {}, Notice(app.getString(R.string.error_missing_drop), isError = true), false, {}, {}, {})
-        }
-        draw("drop") { DropScreen(true, 5, "4 h 59 min left", null, false, {}, {}, {}, {}, {}) }
-        draw("opened-text") { OpenedScreen(text, null, "", true, 5, "", false, null, false, {}, {}, {}, {}, {}) }
-        draw("opened-file") { OpenedScreen(null, "site-photo.jpg", "2.4 MB", false, 5, "4 h 59 min left", false, null, false, {}, {}, {}, {}, {}) }
-        draw("chat") {
-            ThreadScreen(
-                ThreadUiState(
-                    localHandle = "amber-fox-4821", peerHandle = "quiet-river-1190", sessionReady = true,
-                    expiryEpochSeconds = (now + 7_200).toULong(),
-                    messages = listOf(
-                        ThreadUiMessage(0u, 0u, "quiet-river-1190", "Got the file. Which page do I sign?", false),
-                        ThreadUiMessage(1u, 0u, "amber-fox-4821", "Page 3, and initial page 5.", true),
-                    ),
-                ), {}, {}, {}, {},
-            )
-        }
-    }
-
-    private fun launchEmber(incoming: IncomingShare? = null) = compose.setContent { EmberTheme { EmberHome(incoming) {} } }
-
-    private fun string(id: Int) = app.getString(id)
-
-    @Test
-    fun homeOffersEachActionAndOpensItsOwnScreen() {
+    fun eachTabAndActionOpensItsOwnScreen() {
         launchEmber()
-        for (action in listOf(R.string.home_message, R.string.home_photo, R.string.home_file, R.string.nav_scan, R.string.home_paste, R.string.nav_sent)) {
-            compose.onNodeWithText(string(action)).assertIsDisplayed()
-        }
-        compose.onNodeWithText(string(R.string.home_message)).performScrollTo().performClick()
-        compose.onNodeWithText(string(R.string.action_encrypt_send)).assertIsDisplayed().assertIsNotEnabled()
-        compose.onNodeWithText(string(R.string.field_send_text)).performTextInput("hello")
-        compose.onNodeWithText(string(R.string.action_encrypt_send)).assertIsEnabled()
-        compose.onNodeWithContentDescription(string(R.string.action_back)).performClick()
-        compose.onNodeWithContentDescription(string(R.string.nav_new)).performClick()
-        compose.onNodeWithText(string(R.string.nav_scan)).assertExists()
-        compose.onAllNodesWithText(string(R.string.home_message))[1].performClick()
-        compose.onNodeWithText(string(R.string.action_encrypt_send)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.action_back)).performClick()
-        compose.onNodeWithText(string(R.string.home_paste)).performClick()
-        compose.onNodeWithText(string(R.string.action_check_link)).assertIsDisplayed().assertIsNotEnabled()
+        node(R.string.action_add_files).assertIsDisplayed()
+        node(R.string.action_photos).assertIsDisplayed()
+        node(R.string.action_message).performClick()
+        node(R.string.action_create_link).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(app.getString(R.string.action_back)).performClick()
+        compose.onNodeWithText(app.getString(R.string.tab_receive)).performClick()
+        node(R.string.action_scan).assertIsDisplayed()
+        node(R.string.action_paste).performClick()
+        node(R.string.action_check_link).assertIsNotEnabled()
     }
 
     @Test
-    fun lockingADropNeedsAPassphrase() {
+    fun unfinishedFeaturesAreNotOffered() {
+        launchEmber()
+        compose.onNodeWithText(app.getString(R.string.tab_receive)).performClick()
+        assertEquals("asking for files is not built yet", 0, count(R.string.action_ask))
+        assertEquals("chat is hidden for launch", 0, count(R.string.thread_start))
+        assertTrue(!Features.ASK_FOR_FILES && !Features.MULTIPLE_FILES && !Features.CHAT)
+    }
+
+    @Test
+    fun lockingATransferNeedsAPassphrase() {
         launchEmber(IncomingShare.Message("shared from another app"))
         compose.onNodeWithText("shared from another app").assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.passphrase_switch)).performScrollTo().performClick()
-        compose.onNodeWithText(string(R.string.action_encrypt_send)).assertIsNotEnabled()
-        compose.onNodeWithText(string(R.string.field_send_passphrase)).performScrollTo().performTextInput("correct horse")
-        compose.onNodeWithText(string(R.string.action_encrypt_send)).assertIsEnabled()
+        node(R.string.action_create_link).assertIsEnabled()
+        node(R.string.passphrase_note).performScrollTo().performClick()
+        node(R.string.action_create_link).assertIsNotEnabled()
     }
 
     @Test
     fun sendingWithoutARelaySaysWhatToDo() {
         launchEmber(IncomingShare.Message("hello"))
-        compose.onNodeWithText(string(R.string.action_encrypt_send)).performClick()
-        compose.onNodeWithText(string(R.string.relay_missing)).assertIsDisplayed()
+        node(R.string.action_create_link).performClick()
+        node(R.string.relay_missing).assertIsDisplayed()
     }
 
     @Test
-    fun sharedLinkOpensTheReceiveScreenOnlyAfterTheTermsAreAccepted() {
+    fun aSharedLinkWaitsForTheTermsAndIsCheckedForCompleteness() {
         app.getSharedPreferences("ember_app", Context.MODE_PRIVATE).edit().clear().commit()
         launchEmber(IncomingShare.Link("https://relay.example.org/d/AAAAAAAAAAAAAAAAAAAAAA#broken"))
-        compose.onNodeWithText(string(R.string.terms_title)).assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText(string(R.string.action_check_link)).fetchSemanticsNodes().size)
-        compose.onNodeWithText(string(R.string.terms_accept_checkbox)).performClick()
-        compose.onNodeWithText(string(R.string.terms_accept_button)).performClick()
-        compose.onNodeWithText(string(R.string.link_incomplete)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.action_check_link)).assertIsNotEnabled()
+        assertEquals(0, count(R.string.action_check_link))
+        node(R.string.terms_accept_button).assertIsNotEnabled()
+        node(R.string.terms_accept_checkbox).performClick()
+        node(R.string.terms_accept_button).performClick()
+        node(R.string.link_incomplete).assertIsDisplayed()
+        node(R.string.action_check_link).assertIsNotEnabled()
     }
 
     @Test
-    fun hourStripChoosesHoursByTouchAndByAccessibilityService() {
-        var hours by mutableStateOf(12)
-        compose.setContent { EmberTheme { HourStrip(hours) { hours = it } } }
-        val row = compose.onNodeWithContentDescription(string(R.string.hours_choose))
-        row.performTouchInput { down(Offset(width * 2.5f / 12, height / 2f)); up() }
-        compose.runOnIdle { assertEquals(3, hours) }
-        row.performTouchInput {
-            down(Offset(width * 2.5f / 12, height / 2f))
-            moveTo(Offset(width * 5f / 12, height / 2f))
-            moveTo(Offset(width * 8.5f / 12, height / 2f))
+    fun onlyAConfirmedOpeningIsCalledOpened() {
+        var state by mutableStateOf(DropState.NotChecked)
+        compose.setContent {
+            EmberTheme {
+                ReceiptScreen(UiTransfer("a", "Notes.pdf", "1 file", state, true, endedAt = "14:32", until = "18:00"), null, false, {}, {}, {}, {})
+            }
+        }
+        for (next in DropState.entries) {
+            state = next
+            compose.waitForIdle()
+            val opened = compose.onAllNodes(hasText(app.getString(R.string.head_opened))).fetchSemanticsNodes().size
+            assertEquals("$next", if (next == DropState.Opened) 1 else 0, opened)
+            assertEquals("$next", if (next == DropState.Opened) 1 else 0, count(R.string.fact_open_confirmed))
+            // Every receipt says that saved copies are not covered.
+            assertEquals("$next", 1, count(R.string.receipt_copies))
+        }
+    }
+
+    @Test
+    fun theRulerWorksByTouchAndByAccessibilityService() {
+        var minutes by mutableStateOf(360)
+        compose.setContent { EmberTheme { ExpiryRuler("Expires in", minutes, { minutes = it }) } }
+        val ruler = compose.onNodeWithContentDescription("Expires in")
+        ruler.performTouchInput { down(Offset(0f, height / 2f)); up() }
+        compose.runOnIdle { assertEquals(60, minutes) }
+        ruler.performTouchInput {
+            down(Offset(width * 0.2f, height / 2f))
+            moveTo(Offset(width * 0.6f, height / 2f))
+            moveTo(Offset(width.toFloat(), height / 2f))
             up()
         }
-        compose.runOnIdle { assertEquals(9, hours) }
-        row.performSemanticsAction(SemanticsActions.SetProgress) { it(6f) }
-        compose.runOnIdle { assertEquals(6, hours) }
+        compose.runOnIdle { assertEquals("never beyond 12 hours", MAX_DROP_MINUTES, minutes) }
+        ruler.performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
+        compose.runOnIdle { assertEquals(150, minutes) }
     }
 
     @Test
-    fun sentDropsAreForgottenWhenTheyExpireAndNeverHoldTheKey() {
+    fun timeLeftIsRoundedDownSoThatItNeverPromisesTooMuch() {
+        fun words(minutes: Int, seconds: Int = 0) = timeLeftText(app.resources, now + minutes * 60 + seconds, now)
+        assertEquals("5h left", words(359, 59))
+        assertEquals("2h 59m left", words(179))
+        assertEquals("2h left", words(120))
+        assertEquals("1m left", words(1, 59))
+        assertEquals("Under 1m left", words(0, 59))
+        assertEquals("Under 1m left", words(-5))
+    }
+
+    @Test
+    fun sentDropsAreForgottenAfterTheyExpireAndNeverHoldTheKey() {
         val store = SentDrops(app)
         store.add(SentDrop("relay.example.org", "old", "t1", now - 3_601, false, false), now - 5_000)
-        store.add(SentDrop("relay.example.org", "new", "t2", now + 100, true, true), now)
+        store.add(SentDrop("relay.example.org", "new", "t2", now + 100, true, true, "a.jpg"), now)
         assertEquals(listOf("new"), SentDrops(app).read(now).map { it.blobId })
         assertTrue(SentDrops(app).read(now + 3_701).isEmpty())
         assertTrue(app.getSharedPreferences("ember_sent_drops", Context.MODE_PRIVATE).all.isEmpty())
@@ -208,9 +173,44 @@ class ScreensTest {
     @Test
     fun legalTextKeepsItsWordsAndDropsTheMarkup() {
         val text = markdownToReadableText("# Title\n\n## 1. Terms\n* **Bold** and `code`\n\n> *note*\n- plain").text
-        assertEquals("1. Terms\n• Bold and code\n\nnote\n• plain", text)
-        for (name in listOf("terms-of-use.md", "privacy-policy.md")) {
-            assertTrue(!loadBundledDocument(app, name).text.contains("**"))
+        assertEquals("1. Terms\n\u2022 Bold and code\n\nnote\n\u2022 plain", text)
+        for (name in listOf("terms-of-use.md", "privacy-policy.md")) assertTrue(!loadBundledDocument(app, name).text.contains("**"))
+    }
+
+    @Test
+    fun textIsReadableOnEveryBackgroundInBothThemes() {
+        for (colors in listOf(LightColors, DarkColors)) {
+            val pairs = mapOf(
+                "body" to (colors.paper to colors.ink), "secondary" to (colors.paper to colors.inkSoft), "accent" to (colors.paper to colors.accentText),
+                "main button" to (colors.vermilion to colors.onVermilion), "black button" to (colors.inkBlock to colors.onInkBlock),
+                "ticket" to (colors.ticket to colors.ticketInk), "around the ticket" to (colors.signal to colors.onSignal),
+            )
+            for ((name, pair) in pairs) assertTrue("$name, dark: ${colors.isDark}", contrast(pair.first, pair.second) >= 4.5)
         }
+    }
+
+    @Test
+    fun mainControlsAreLargeEnoughToTouch() {
+        launchEmber()
+        for (id in listOf(R.string.action_add_files, R.string.action_message, R.string.action_photos, R.string.tab_receive, R.string.tab_activity)) {
+            val bounds = compose.onNodeWithText(app.getString(id)).fetchSemanticsNode().touchBoundsInRoot
+            val least = with(compose.density) { 47.5.dp.toPx() }
+            assertTrue(app.getString(id), bounds.width >= least && bounds.height >= least)
+        }
+    }
+
+    private fun contrast(background: Color, foreground: Color): Double {
+        val high = maxOf(luminance(background), luminance(foreground))
+        val low = minOf(luminance(background), luminance(foreground))
+        return (high + 0.05) / (low + 0.05)
+    }
+
+    private fun luminance(color: Color): Double {
+        fun channel(value: Float): Double {
+            val component = value.toDouble()
+            return if (component <= 0.04045) component / 12.92
+            else ((component + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
     }
 }

@@ -1,3 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:usesCleartextTraffic="true" />
+    <application android:usesCleartextTraffic="true">
+        <!-- Sample data only. Not part of release builds. -->
+        <activity
+            android:name=".demo.DemoActivity"
+            android:exported="false"
+            android:label="@string/demo_app_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.ember.mobile.demo">
+            <intent-filter>
+                <action android:name="com.ember.mobile.action.DEMO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

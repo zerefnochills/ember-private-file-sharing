@@ -35,7 +35,6 @@ class RealRelaySentDropsTest {
     fun takingADropBackIsReportedAsRevoked() {
         assumeTrue(host != null)
         val (_, drop) = send(once = false)
-        assertEquals(5, hoursLeft(drop.expiresAt - 1, System.currentTimeMillis() / 1_000))
         assertEquals(DropState.Waiting, check(drop))
         assertEquals(DropState.Revoked, SentDrops.takeBack(drop, 1, client()).state)
         assertEquals(DropState.Revoked, check(drop))

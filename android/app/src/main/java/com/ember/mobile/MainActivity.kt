@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.IntentCompat
+import com.ember.mobile.ui.EmberTheme
 
 class MainActivity : AppCompatActivity() {
     private val incoming = mutableStateOf<IncomingShare?>(null)
@@ -24,7 +25,7 @@ class MainActivity : AppCompatActivity() {
         incoming.value = if (savedInstanceState == null) takeIncoming(intent) else null
         setContent {
             EmberTheme {
-                EmberHome(incoming.value, onIncomingHandled = { incoming.value = null }) { link -> shareEmberLink(this, link) }
+                EmberApp(incoming.value, onIncomingHandled = { incoming.value = null }) { link -> shareEmberLink(this, link) }
             }
         }
     }

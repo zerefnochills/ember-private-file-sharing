@@ -1,0 +1,15 @@
+<resources>
+    <string name="demo_app_name">Ember demo</string>
+    <string name="demo_pick_title">Choose sample files</string>
+    <string name="demo_pick_note">The demo cannot read your files.</string>
+    <string name="demo_pick_action">Add to folder</string>
+    <string name="demo_refused">Not part of the demo.</string>
+    <string name="demo_link_copied">This is a demo. No link was copied.</string>
+    <string name="demo_shared">This is a demo. Nothing was shared.</string>
+    <string name="demo_saved">This is a demo. Nothing was saved.</string>
+    <string name="demo_waiting">Waiting for a pretend sender</string>
+    <string name="demo_connecting">Someone scanned the code</string>
+    <string name="demo_offer">2 files: a picture and a PDF</string>
+    <string name="progress_encrypt_demo">Pretending to encrypt and upload</string>
+    <string name="progress_download_demo">Pretending to receive</string>
+</resources>

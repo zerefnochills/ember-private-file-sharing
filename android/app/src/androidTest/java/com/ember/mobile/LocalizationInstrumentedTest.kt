@@ -23,14 +23,14 @@ class LocalizationInstrumentedTest {
     @Test
     fun longMessagesWrapAndRemainCompleteOnNarrowScreen() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val warning = context.getString(R.string.burn_dialog_message)
+        val warning = context.getString(R.string.ask_open_note)
         val reportNotice = context.getString(R.string.report_fields_notice)
 
         compose.setContent {
             Column(
                 modifier = Modifier.width(280.dp).verticalScroll(rememberScrollState()),
             ) {
-                Text(stringResource(R.string.burn_dialog_message))
+                Text(stringResource(R.string.ask_open_note))
                 Text(stringResource(R.string.report_fields_notice))
             }
         }

@@ -1,6 +1,7 @@
 package com.ember.mobile
 
 import com.ember.mobile.core.EmberCrypto
+import com.ember.mobile.ui.screens.SendOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,27 +66,17 @@ class DropLogicTest {
     }
 
     @Test
-    fun hoursLeftRoundsUpAndStaysWithinTwelve() {
-        assertEquals(0, hoursLeft(100, 100))
-        assertEquals(0, hoursLeft(50, 100))
-        assertEquals(1, hoursLeft(101, 100))
-        assertEquals(1, hoursLeft(3_700, 100))
-        assertEquals(2, hoursLeft(3_701, 100))
-        assertEquals(12, hoursLeft(100 + 43_200, 100))
-        assertEquals(12, hoursLeft(1_000_000, 100))
-    }
-
-    @Test
     fun aLockedDropNeedsAPassphraseAndAnUnlockedOneDropsIt() {
         assertFalse(SendOptions(locked = true).isComplete)
         assertTrue(SendOptions(locked = true, passphrase = "x").isComplete)
         assertNull(SendOptions(locked = false, passphrase = "x").passphraseOrNull)
-        assertEquals(43_200L, SendOptions().ttlSeconds)
+        assertEquals(21_600L, SendOptions().ttlSeconds)
+        assertTrue(SendOptions(minutes = MAX_DROP_MINUTES).ttlSeconds <= 43_200L)
     }
 
     @Test
     fun storedDropsSurviveARoundTrip() {
-        val drops = listOf(SentDrop(host, "id", "token", 123, true, false, "a.jpg", 9, DropReceipt(DropState.Opened, 120)), SentDrop(host, "id2", "token2", 456, false, true))
+        val drops = listOf(SentDrop(host, "id", "token", 123, true, false, "a.jpg", 9, receipt = DropReceipt(DropState.Opened, 120)), SentDrop(host, "id2", "token2", 456, false, true))
         assertEquals(drops, SentDrops.decode(SentDrops.encode(drops)))
     }
 

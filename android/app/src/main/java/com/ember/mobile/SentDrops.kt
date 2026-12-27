@@ -51,6 +51,8 @@ data class SentDrop(
     val isFile: Boolean,
     val name: String = "",
     val size: Long = 0,
+    /** The whole time limit, to show how much of it is left. */
+    val limitSeconds: Long = 0,
     val receipt: DropReceipt = DropReceipt(DropState.NotChecked),
 ) {
     /** The receipt, adjusted for the one thing the phone can tell by itself: time ran out. */
@@ -105,6 +107,7 @@ internal class SentDrops(context: Context) {
                         .put("file", drop.isFile)
                         .put("name", drop.name)
                         .put("size", drop.size)
+                        .put("limit", drop.limitSeconds)
                         .put("state", drop.receipt.state.name)
                         .put("ended", drop.receipt.endedAt ?: 0),
                 )
@@ -124,6 +127,7 @@ internal class SentDrops(context: Context) {
                     isFile = item.getBoolean("file"),
                     name = item.optString("name"),
                     size = item.optLong("size"),
+                    limitSeconds = item.optLong("limit"),
                     receipt = DropReceipt(
                         DropState.entries.firstOrNull { it.name == item.optString("state") } ?: DropState.NotChecked,
                         item.optLong("ended").takeIf { it > 0 },

@@ -53,8 +53,8 @@ class RustBridgeInstrumentedTest {
     @Test
     fun debugScreenRunsEverySharedVectorThroughRustBindings() {
         val expectedStatus = composeRule.activity.getString(R.string.status_vectors_passed, 13)
-        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.menu_more)).performClick()
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_run_test_vectors)).performClick()
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.settings)).performClick()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.settings_vectors)).performScrollTo().performClick()
         composeRule.waitUntil(300_000) {
             composeRule.onAllNodesWithText(expectedStatus).fetchSemanticsNodes().isNotEmpty()
         }
@@ -147,17 +147,19 @@ class RustBridgeInstrumentedTest {
         fun text(id: Int) = composeRule.activity.getString(id)
         fun isShown(id: Int) = composeRule.onAllNodesWithText(text(id)).fetchSemanticsNodes().isNotEmpty()
         assertSecureWindow()
-        composeRule.onNodeWithText(text(R.string.home_paste)).performClick()
+        composeRule.onNodeWithText(text(R.string.tab_receive)).performClick()
+        composeRule.onNodeWithText(text(R.string.action_paste)).performClick()
         assertSecureWindow()
-        assertTrue(isShown(R.string.action_scan_qr))
+        assertTrue(isShown(R.string.action_scan))
         assertTrue(isShown(R.string.action_check_link))
-        assertTrue(isShown(R.string.field_receive_link))
+        assertTrue(isShown(R.string.field_link))
 
         composeRule.onNodeWithContentDescription(text(R.string.action_back)).performClick()
-        composeRule.onNodeWithText(text(R.string.home_message)).performScrollTo().performClick()
+        composeRule.onNodeWithText(text(R.string.tab_send)).performClick()
+        composeRule.onNodeWithText(text(R.string.action_message)).performScrollTo().performClick()
         assertSecureWindow()
-        assertTrue(isShown(R.string.action_encrypt_send))
-        assertTrue(isShown(R.string.burn_after_view))
+        assertTrue(isShown(R.string.action_create_link))
+        assertTrue(isShown(R.string.open_once))
     }
 
     @Test
