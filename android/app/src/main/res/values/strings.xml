@@ -311,6 +311,7 @@
     <string name="ask_covers_note">If you go back now, the picture stays as it was before. Nothing on it will be covered.</string>
     <string name="action_discard">Discard</string>
     <string name="action_keep_editing">Keep editing</string>
+    <string name="error_unknown_size">Ember could not tell how large this file is, or it is empty. Save it on this phone first, then choose it again.</string>
     <plurals name="hours">
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>

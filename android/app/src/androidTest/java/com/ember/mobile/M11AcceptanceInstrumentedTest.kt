@@ -41,7 +41,8 @@ class M11AcceptanceInstrumentedTest {
 
     @Test
     fun firstLaunchRequiresLocalTermsAcceptanceBeforeTransferControls() {
-        AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en"))
+        // Before Android 13 this recreates the activity, which only the main thread may do.
+        compose.runOnUiThread { AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }
         compose.activity.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
             .edit().remove("terms_accepted_v1").commit()
         compose.activityRule.scenario.recreate()

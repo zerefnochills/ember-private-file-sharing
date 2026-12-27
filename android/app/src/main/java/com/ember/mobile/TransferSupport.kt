@@ -32,6 +32,7 @@ internal fun transferErrorMessage(resources: android.content.res.Resources, erro
         else -> resources.getString(R.string.error_http, error.status)
     }
     is RelayProtocolException -> resources.getString(R.string.error_integrity)
+    is UnknownFileSize -> resources.getString(R.string.error_unknown_size)
     is IllegalArgumentException -> resources.getString(R.string.error_check_inputs)
     else -> resources.getString(R.string.error_generic)
 }
@@ -88,6 +89,9 @@ internal fun metadataSummaryMessage(
 
 internal data class PickedFile(val name: String, val mime: String, val size: Long)
 
+/** Neither the file nor the app that offers it says how large it is, or it is empty. */
+internal class UnknownFileSize : IllegalArgumentException()
+
 internal fun queryPickedFile(context: android.content.Context, uri: android.net.Uri): PickedFile {
     var name: String? = null
     var size: Long? = null
@@ -101,7 +105,10 @@ internal fun queryPickedFile(context: android.content.Context, uri: android.net.
     }
     val safeName = name.orEmpty().substringAfterLast('/').substringAfterLast('\\')
         .filterNot(Char::isISOControl).takeIf(String::isNotBlank) ?: "ember-file.bin"
-    val fileSize = size?.takeIf { it > 0 } ?: throw IllegalArgumentException("Choose a non-empty file with a known size")
+    // The open file knows its size best. The listing can be behind, for example for a photo
+    // that was taken a moment ago, and some apps leave it out.
+    val measured = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull()
+    val fileSize = listOf(measured, size).firstOrNull { it != null && it > 0 } ?: throw UnknownFileSize()
     return PickedFile(safeName, context.contentResolver.getType(uri) ?: "application/octet-stream", fileSize)
 }
 

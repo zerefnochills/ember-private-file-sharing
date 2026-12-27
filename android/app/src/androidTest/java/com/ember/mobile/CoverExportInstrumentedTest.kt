@@ -1,5 +1,6 @@
 package com.ember.mobile
 
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -7,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ember.mobile.ui.screens.Preparation
@@ -46,6 +48,17 @@ class CoverExportInstrumentedTest {
         return file
     }
 
+    /** Offers the photo as the gallery does. The app accepts files in no other way. */
+    private fun share(photo: File): Uri {
+        val row = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "ID card 0000 1111 2222 ${photo.name}")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        }
+        val uri = checkNotNull(context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, row))
+        checkNotNull(context.contentResolver.openOutputStream(uri)).use { out -> photo.inputStream().use { it.copyTo(out) } }
+        return uri
+    }
+
     private fun settle(controller: EmberController, done: () -> Boolean) {
         val end = System.currentTimeMillis() + 120_000
         while (System.currentTimeMillis() < end) {
@@ -60,10 +73,11 @@ class CoverExportInstrumentedTest {
 
     private fun exported(secret: String, covers: List<Cover>): Pair<ByteArray, String> {
         val photo = photo(secret)
+        val shared = share(photo)
         lateinit var controller: EmberController
         instrumentation.runOnMainSync { controller = EmberController(context) }
         try {
-            instrumentation.runOnMainSync { controller.stage(Uri.fromFile(photo)) }
+            instrumentation.runOnMainSync { controller.stage(shared) }
             settle(controller) { controller.staged != null }
             val first = controller.staged!!.file
             instrumentation.runOnMainSync { controller.prepare() }
@@ -76,6 +90,7 @@ class CoverExportInstrumentedTest {
         } finally {
             instrumentation.runOnMainSync { controller.close() }
             photo.delete()
+            context.contentResolver.delete(shared, null, null)
         }
     }
 
