@@ -911,6 +911,13 @@ Entries:
 - Known issues / TODO for next agent: Android agent (Codex) can perform "CLI sends text, app receives it" and "app sends text, CLI receives it" interop testing with `ember send --text` and `ember receive`.
 - Exact next step: Review PR for `cli-text-and-ci` into `main`. Do not push. Do not start M11 without owner direction.
 
+### 2026-11-22, Antigravity, UI Redesign Slice 0 (branch ui-redesign)
+
+- What changed: Hindi dropped by owner decision, 22 Nov 2026. Removed `values-hi/`, `terms-of-use-hi.md`, language selectors from terms and home screens, and simplified `check-localizations.sh` to validate English resources. The app is English-only.
+- Decisions made: Hindi dropped by owner decision, 22 Nov 2026.
+- Tests run and results: `check-localizations.sh` passed, Android unit tests and lint passed.
+- Exact next step: Implement UI Redesign Slice 1 (Theme and tokens).
+
 ### 2026-12-27, Claude, web receiver fix A-4 and review item O7 (branch claude/web-receiver-fix)
 - Status: done, except the Android-side harness re-run, which needs an emulator.
 - What changed:
@@ -922,7 +929,7 @@ Entries:
   - `docs/distribution/reproducible-builds.md`: web bundle section; corrected the Android SDK, NDK and library names and a reference to a script that does not exist.
 - Decisions made: none that need an ADR.
 - Tests run and results: `cargo fmt`, `clippy -D warnings`, `cargo test --workspace`, 14 web vectors and 5 browser tests passed. No Android build was run: the SDK was not available. The corrected Android build steps were copied from `scripts/check-android.sh` and not executed.
-- Known issues / TODO for next agent: M11 stays open for the live-relay network proof and the owner manual checks in `HANDOFF_LOG.md`. Branch `ui-redesign` (drops Hindi) is not merged, so `main` still has Hindi. O6 (horizontal scaling) is open.
+- Known issues / TODO for next agent: M11 stays open for the live-relay network proof and the owner manual checks in `HANDOFF_LOG.md`. O6 (horizontal scaling) is open.
 - Exact next step: owner runs `python android/scripts/m10-android-to-cli.py` with the API 34 emulator, then decides whether to merge `ui-redesign`.
 ```
 
