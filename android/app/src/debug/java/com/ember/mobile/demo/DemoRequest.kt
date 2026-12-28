@@ -46,6 +46,8 @@ class DemoRequest(private val data: DemoData, private val scope: CoroutineScope)
         private set
     var end by mutableStateOf<RequestEnd?>(null)
         private set
+    private var changed by mutableStateOf<String?>(null)
+    val latest: UiSender? get() = senders.firstOrNull { it.id == changed }
     private var play: Job? = null
 
     private val cast = listOf(
@@ -61,6 +63,7 @@ class DemoRequest(private val data: DemoData, private val scope: CoroutineScope)
         waiting = 0
         offline = false
         end = null
+        changed = null
         play = scope.launch {
             launch { countDown() }
             delay(1_800)
@@ -89,6 +92,7 @@ class DemoRequest(private val data: DemoData, private val scope: CoroutineScope)
                 }
                 Situation.RequestExpires -> {
                     senders = listOf(cast[1].copy(state = SenderState.Arrived))
+                    changed = "b"
                     delay(1_200)
                     arrive(0)
                     delay(5_000)
@@ -162,6 +166,7 @@ class DemoRequest(private val data: DemoData, private val scope: CoroutineScope)
     }
 
     private fun change(id: String, to: SenderState, onlyFrom: SenderState? = null) {
+        changed = id
         senders = senders.map { if (it.id == id && (onlyFrom == null || it.state == onlyFrom)) it.copy(state = to) else it }
     }
 
@@ -169,6 +174,7 @@ class DemoRequest(private val data: DemoData, private val scope: CoroutineScope)
         while (isActive) {
             delay(1_000)
             if (offline) continue
+            senders.firstOrNull { it.state == SenderState.Ready && it.seconds <= 1 }?.let { changed = it.id }
             senders = senders.map {
                 if (it.state != SenderState.Ready) it else if (it.seconds <= 1) it.copy(state = SenderState.TimedOut, seconds = 0) else it.copy(seconds = it.seconds - 1)
             }

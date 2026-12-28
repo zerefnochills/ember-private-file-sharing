@@ -154,6 +154,8 @@ fun RequestOpenScreen(
     onCompare: () -> Unit,
     onFolder: () -> Unit,
     onCloseRequest: () -> Unit,
+    /** Whose answer changed last. It is said above the buttons, because the list is below the QR code. */
+    latest: UiSender? = null,
 ) {
     val colors = EmberTheme.colors
     val ready = senders.count { it.state == SenderState.Ready }
@@ -164,7 +166,11 @@ fun RequestOpenScreen(
     Page(
         bar = { CloseBar(onLeave) },
         signal = true,
-        notice = if (offline) Notice(stringResource(R.string.request_offline), Notice.Kind.Error) else notice,
+        notice = when {
+            offline -> Notice(stringResource(R.string.request_offline), Notice.Kind.Error)
+            latest != null && latest.state != SenderState.Ready -> senderNotice(latest)
+            else -> notice
+        },
         actions = {
             if (ready > 0 && !offline) {
                 BlockButton(pluralStringResource(R.plurals.action_compare, ready, ready), onCompare, style = ButtonStyle.SignalInk, icon = EmberIcons.Eye)
@@ -205,7 +211,7 @@ fun RequestOpenScreen(
             },
         )
         if (senders.isNotEmpty() || waiting > 0) {
-            Column(Modifier.padding(top = 22.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(top = 22.dp), Arrangement.spacedBy(10.dp)) {
                 for (sender in senders.sortedBy { !it.state.isLive }) SenderCard(sender)
                 if (waiting > 0) Text(pluralStringResource(R.plurals.senders_waiting, waiting, waiting), Modifier.padding(top = 4.dp), style = EmberType.note)
             }
@@ -238,6 +244,17 @@ fun SenderCard(sender: UiSender, modifier: Modifier = Modifier, selected: Boolea
         }
     }
 }
+
+@Composable
+private fun senderNotice(sender: UiSender) = Notice(
+    stringResource(R.string.sender_notice, sender.code, senderWords(sender)),
+    when (sender.state) {
+        SenderState.WaitingForThem, SenderState.Arriving -> Notice.Kind.Busy
+        SenderState.Ready, SenderState.Arrived -> Notice.Kind.Info
+        else -> Notice.Kind.Error
+    },
+    sender.progress.takeIf { sender.state == SenderState.Arriving },
+)
 
 @Composable
 fun senderWords(sender: UiSender): String = when (sender.state) {

@@ -275,7 +275,8 @@ fun DemoApp(start: DemoPlace = DemoPlace.Tabs, choosing: Boolean = false, onChos
                         label, DemoData.REQUEST, DemoData.ADDRESS, "20:00", request.senders, request.waiting, request.offline,
                         if (request.senders.isEmpty()) Notice(stringResource(R.string.demo_waiting), Notice.Kind.Busy) else notice,
                         ::leaveRequest, ::compare, { go(DemoPlace.Folder) },
-                    ) { request.close(RequestEnd.ClosedByYou) }
+                        { request.close(RequestEnd.ClosedByYou) }, request.latest,
+                    )
                 }
             }
         }

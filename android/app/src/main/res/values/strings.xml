@@ -123,6 +123,7 @@
     <string name="senders_answered">Answered</string>
     <string name="action_pick_code">Pick a code</string>
     <string name="action_match_named">Yes, %1$s matches</string>
+    <string name="sender_notice">%1$s: %2$s</string>
     <string name="sender_ready">Ready to compare</string>
     <string name="sender_waiting">You said yes. Waiting for them.</string>
     <string name="sender_arriving">On its way</string>

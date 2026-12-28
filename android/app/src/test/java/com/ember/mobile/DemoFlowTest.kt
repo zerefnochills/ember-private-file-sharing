@@ -1,6 +1,7 @@
 package com.ember.mobile
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
@@ -109,7 +110,9 @@ class DemoFlowTest {
             tap(R.string.situations_action)
             compose.onNodeWithText(app.getString(next.title)).performScrollTo().performClick()
             answer(R.string.action_match)
-            compose.waitUntil(12_000) { shows(words) }
+            compose.waitUntil(12_000) { showsText(app.getString(words)) }
+            // In view without scrolling: the list of senders is below the QR code.
+            compose.onNodeWithText(app.getString(R.string.sender_notice, "482 193", app.getString(words))).assertIsDisplayed()
             assertEquals("$next", false, shows(R.string.action_open_received))
         }
     }

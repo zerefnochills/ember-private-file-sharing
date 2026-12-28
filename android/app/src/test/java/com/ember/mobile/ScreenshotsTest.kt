@@ -128,6 +128,10 @@ class ScreenshotsTest {
         val second = UiSender("b", "017 554", "1 file, 7.6 MB: a picture", SenderState.Ready, 117, until = "21:30", files = listOf(data.facade))
         draw("request-open", open(emptyList()))
         draw("request-ready", open(listOf(ready, second), 2))
+        draw("request-differ") {
+            val other = ready.copy(state = SenderState.CodesDiffer)
+            RequestOpenScreen("Rental documents", DemoData.REQUEST, DemoData.ADDRESS, "20:00", listOf(other), 0, false, null, {}, {}, {}, {}, other)
+        }
         draw("request-offline", open(listOf(ready), offline = true))
         draw("match") { MatchCodeScreen("482 193", "Do they see this code?", ready.offer, null, false, {}, {}, 102) }
         draw("senders") { SendersScreen(listOf(ready, second, ready.copy(id = "c", code = "906 341", state = SenderState.Arriving, progress = 0.4f)), 2, "a", {}, null, {}, {}, {}) }
