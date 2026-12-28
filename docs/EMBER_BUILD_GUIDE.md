@@ -969,6 +969,15 @@ Entries:
 - Found on the emulator and fixed: covers that started late or ended early, expiry changed by scrolling across the ruler, files refused when no size was reported, covers lost by going back.
 - Known and open: a hairline can show along a ticket's perforation at some screen sizes. TalkBack, the camera, haptics and frame rate need a physical phone.
 - Exact next step: the owner reviews Phase 1.5. No backend work before that.
+
+### 2026-12-28, Claude, Ember v1 Phase 2A and 2B, several files and live receipts (branch claude/ember-v1)
+- Several files in one drop: format, limits and old-client behaviour are in `docs/adr/0009-several-files-in-one-drop.md` and protocol spec 4.4. No change to cryptography, links or the relay. A single file is sent exactly as before.
+- Android: `Upload.kt` and `Download.kt` continue after an interruption without sending, fetching or claiming anything twice. While an interrupted download waits, the decrypted part of it stays in one app-private file, which is wiped on success, on leaving, and when Ember starts.
+- Android: `EmberViewModel` keeps transfers while the screen is rebuilt. An upload does not survive Android ending the app: there is no foreground service.
+- Receipts: while Ember is open it asks the relay every 8 seconds on a receipt and every 30 seconds elsewhere, or 60 when nobody answers. It keeps asking after the time limit until the relay gives a final answer. `DropReceipt.confirmed` separates an expiry the phone worked out from one the relay reported.
+- Limit of the opening confirmation: it comes from whoever claimed the drop with its ID. It is not proof that they had the key. Binding the two needs new cryptography and belongs in the Phase 2C design review.
+- Names and small previews stay on the phone. `SentDropsCleanup` (Android's own JobScheduler) removes them one hour after expiry, also when Ember is closed.
+- Exact next step: the owner reviews Phase 2A and 2B. Phase 2C starts with a written design for requests and match codes, not with code.
 ```
 
 ---
