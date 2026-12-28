@@ -57,7 +57,7 @@ None of these lets anyone read or change someone else's transfer: they need the 
 In order of weight. None of it is solved by using less memory.
 
 1. **Checking comes before saving, so all of it has to be kept somewhere.** Only the last message proves that nothing is missing. Streaming straight into the downloads folder would hand out content before that. The content must wait in the browser first.
-2. **That storage differs between browsers.** A `Blob` lives in memory, and each browser moves large ones to disk by its own rules. In our test Chromium wrote none of 400 MB to disk. On a phone, a page that holds a gigabyte is likely to be closed. The alternative is the browser's private file system, which needs up to twice the space while saving, puts readable content on disk, and has to be cleaned up after a crash.
+2. **That storage differs between browsers.** A `Blob` lives in memory, and each browser moves large ones to disk by its own rules. In our test on a computer Chromium wrote none of 400 MB to disk. On Android it does so early: its own documentation limits this memory to a hundredth of the phone's, about 40 MB on a phone with 4 GB. So readable content can already reach the browser's storage today. On a phone, a page that holds a gigabyte is likely to be closed. The alternative is the browser's private file system, which needs up to twice the space while saving, puts readable content on disk, and has to be cleaned up after a crash.
 3. **Ten minutes to finish.** A transfer that opens once is deleted ten minutes after someone starts. 50 MB needs 0.7 Mbit/s; 1 GB needs 14 Mbit/s without a break. The window would have to grow while parts are being fetched, which changes what the relay promises to the sender.
 4. **Closing or reloading the page loses everything.** A transfer that opens once is then gone. Going on after a reload means keeping the claim and the key in the browser's storage. Today neither is ever stored.
 5. **Limits in the format.** Receivers refuse more than 1 GiB. The bundle's ZIP form ends at 4 GiB.
@@ -73,4 +73,4 @@ In order of weight. None of it is solved by using less memory.
 
 ## 5. Not measured
 
-Only Chromium on Linux was available. Firefox, Safari and every real phone are untested. The figures count memory the processes really used, not what the browser had reserved.
+These figures are from Chromium on Linux. Since then the page has also opened transfers in Firefox 162 and WebKitGTK 2.52 on Linux. Safari and every real phone are untested. Tests with 1 GB, also in private windows: [phase-3a-large-files.md](phase-3a-large-files.md), section 2. The figures count memory the processes really used, not what the browser had reserved.
