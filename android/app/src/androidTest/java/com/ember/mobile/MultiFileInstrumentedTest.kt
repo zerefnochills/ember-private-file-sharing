@@ -2,7 +2,10 @@ package com.ember.mobile
 
 import android.content.ContentValues
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -179,6 +182,74 @@ class MultiFileInstrumentedTest {
                 after.clearStaged()
             }
         }
+    }
+
+    @Test
+    fun savesEverythingIntoAFolderAndKeepsWhatCouldNotBeSaved() {
+        val contents = listOf(bytes(300_000, 3), bytes(20, 5), bytes(90_000, 7))
+        val sender = controller()
+        on { sender.stage(contents.mapIndexed { index, content -> share("ember-all-$index.bin", content) }) }
+        wait(sender, "adding") { sender.staged.size == 3 }
+        on { sender.sendFiles() }
+        wait(sender, "sending") { sender.created != null }
+        val receiver = controller()
+        on {
+            receiver.openLink(sender.created!!.link)
+            receiver.checkLink()
+        }
+        wait(receiver, "finding") { receiver.found != null }
+        on { receiver.openFound() }
+        wait(receiver, "opening") { receiver.received.size == 3 }
+
+        val folder = pickFolder()
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+        fun saved() = buildMap {
+            val columns = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            checkNotNull(context.contentResolver.query(children, columns, null, null, null)).use {
+                while (it.moveToNext()) {
+                    if (it.getString(0).startsWith("ember-all-")) put(it.getString(0), DocumentsContract.buildDocumentUriUsingTree(folder, it.getString(1)))
+                }
+            }
+        }
+        saved().values.forEach { DocumentsContract.deleteDocument(context.contentResolver, it) }
+        try {
+            // One private copy cannot be read for a moment. The other two must still be saved.
+            val hidden = receiver.received[1].file.file
+            val aside = java.io.File(hidden.path + ".aside")
+            assertTrue(hidden.renameTo(aside))
+            on { receiver.saveAll(folder) }
+            wait(receiver, "saving two") { receiver.received.count { it.saved } == 2 }
+            assertNotNull("the missing one is reported", receiver.notice)
+            assertTrue("leaving would lose it, so Ember asks first", receiver.hasUnsavedFile)
+            assertEquals("no empty file is left behind", setOf("ember-all-0.bin", "ember-all-2.bin"), saved().keys)
+
+            assertTrue(aside.renameTo(hidden))
+            on { receiver.saveAll(folder) }
+            wait(receiver, "saving the last") { !receiver.hasUnsavedFile }
+            val all = saved()
+            contents.forEachIndexed { index, content -> assertArrayEquals(content, read(all.getValue("ember-all-$index.bin"))) }
+        } finally {
+            saved().values.forEach { DocumentsContract.deleteDocument(context.contentResolver, it) }
+        }
+    }
+
+    /** Chooses Documents in Android's own folder picker, as a person would. */
+    private fun pickFolder(): Uri {
+        var chosen: Uri? = null
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.activityResultRegistry.register("folder", ActivityResultContracts.OpenDocumentTree()) { chosen = it }
+                    .launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
+            }
+            val end = System.currentTimeMillis() + 90_000
+            while (chosen == null && System.currentTimeMillis() < end) {
+                Thread.sleep(700)
+                val root = instrumentation.uiAutomation.rootInActiveWindow ?: continue
+                listOf("android:id/button1").flatMap { root.findAccessibilityNodeInfosByViewId(it).orEmpty() }
+                    .firstOrNull { it.isEnabled && it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+        }
+        return checkNotNull(chosen) { "The folder picker gave no folder" }
     }
 
     /** The computer reads this link with the CLI and a browser: see scripts. */

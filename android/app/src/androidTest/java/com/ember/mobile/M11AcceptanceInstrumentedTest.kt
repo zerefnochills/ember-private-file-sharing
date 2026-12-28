@@ -45,6 +45,8 @@ class M11AcceptanceInstrumentedTest {
         compose.runOnUiThread { AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags("en")) }
         compose.activity.getSharedPreferences("ember_app", android.content.Context.MODE_PRIVATE)
             .edit().remove("terms_accepted_v1").commit()
+        // Rebuilding the screen keeps the app's state on purpose. A first launch has none.
+        compose.runOnUiThread { compose.activity.viewModelStore.clear() }
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
 

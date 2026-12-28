@@ -133,6 +133,7 @@
     <string name="action_save_file">Save file</string>
     <string name="action_report">Report</string>
     <string name="action_block">Block</string>
+    <string name="no_file_picker">This phone has no file picker, so Ember cannot choose a place or a file here.</string>
     <string name="not_saved">Not saved yet. Choose a place before you leave this screen.</string>
     <string name="activity_title">Activity</string>
     <string name="activity_empty">Nothing here yet.</string>

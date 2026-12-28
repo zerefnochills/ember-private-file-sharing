@@ -95,6 +95,11 @@ fun EmberApp(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSha
         if (granted) app.go(Place.Scan) else camera.launch(Manifest.permission.CAMERA)
     }
 
+    /** Some phones come without Android's file picker. */
+    fun choose(open: () -> Unit) {
+        runCatching(open).onFailure { app.fail(R.string.no_file_picker) }
+    }
+
     fun contact() {
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BuildConfig.EMBER_GRIEVANCE_EMAIL}"))
         runCatching { context.startActivity(intent) }.onFailure { app.fail(R.string.no_email_app) }
@@ -126,9 +131,9 @@ fun EmberApp(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSha
     when (app.place) {
         Place.Send -> SendScreen(
             files = app.stagedUi(), recent = app.transfers(), notice = app.notice, busy = app.busy, tabs = tabs, onSettings = settings,
-            onAddFiles = { picker.launch(arrayOf("*/*")) },
+            onAddFiles = { choose { picker.launch(arrayOf("*/*")) } },
             onMessage = { app.go(Place.Message) },
-            onPhotos = { picker.launch(arrayOf("image/*", "video/*")) },
+            onPhotos = { choose { picker.launch(arrayOf("image/*", "video/*")) } },
             onContinue = { app.go(Place.Details) },
             onClear = app::clearStaged,
             onViewAll = { app.go(Place.Activity) },
@@ -188,9 +193,9 @@ fun EmberApp(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSha
             notice = app.notice, busy = app.busy, onDone = ::back,
             onSave = {
                 saving = it.id
-                saver.launch(it.name)
+                choose { saver.launch(it.name) }
             },
-            onSaveAll = { folderSaver.launch(null) },
+            onSaveAll = { choose { folderSaver.launch(null) } },
             onReport = { dialog = Dialog.Report }, onBlock = { dialog = Dialog.Block },
             onChat = if (Features.CHAT) ({ app.found?.let { chat = Chat(app.link, it.crypto, false, ThreadRole.Responder) } }) else null,
         )
