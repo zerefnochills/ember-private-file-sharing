@@ -790,6 +790,148 @@ async fn test_cli_send_and_receive_burn_after_view() {
     assert!(stderr.contains("expired or was already burned"));
 }
 
+async fn start_relay() -> String {
+    let state = AppState::with_pow_and_rate_limit(
+        Arc::new(MemoryStorage::new()),
+        8,
+        ember_server::RateLimitConfig::default(),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let relay = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    tokio::spawn(async move { axum::serve(listener, app(state)).await.unwrap() });
+    relay
+}
+
+async fn ember(dir: &std::path::Path, args: &[&str]) -> (bool, String) {
+    let output = Command::new(find_ember_bin())
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .await
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout).into_owned()
+        + &String::from_utf8_lossy(&output.stderr);
+    (output.status.success(), text)
+}
+
+fn link_in(text: &str) -> &str {
+    text.lines()
+        .find_map(|line| line.strip_prefix("Share link: "))
+        .unwrap_or_else(|| panic!("no link in: {text}"))
+}
+
+#[tokio::test]
+async fn test_cli_several_files_travel_as_one_transfer() {
+    let relay = start_relay().await;
+    let tmp = tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("other")).unwrap();
+    let big: Vec<u8> = (0..2_500_000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(tmp.path().join("photo.bin"), &big).unwrap();
+    std::fs::write(tmp.path().join("other/photo.bin"), b"another").unwrap();
+    std::fs::write(tmp.path().join("empty.txt"), b"").unwrap();
+
+    let (ok, text) = ember(
+        tmp.path(),
+        &[
+            "send",
+            "photo.bin",
+            "other/photo.bin",
+            "empty.txt",
+            "--name",
+            "Flat papers",
+            "--burn",
+            "--relay",
+            &relay,
+        ],
+    )
+    .await;
+    assert!(ok, "{text}");
+    let link = link_in(&text);
+    // A folder with this name exists already and must not be touched.
+    std::fs::create_dir(tmp.path().join("Flat papers")).unwrap();
+    let (ok, text) = ember(tmp.path(), &["receive", link, "--relay", &relay]).await;
+    assert!(ok, "{text}");
+    let folder = tmp.path().join("Flat papers (2)");
+    assert_eq!(std::fs::read(folder.join("photo.bin")).unwrap(), big);
+    assert_eq!(
+        std::fs::read(folder.join("photo (2).bin")).unwrap(),
+        b"another"
+    );
+    assert_eq!(std::fs::read(folder.join("empty.txt")).unwrap(), b"");
+
+    let (ok, _) = ember(tmp.path(), &["receive", link, "--relay", &relay]).await;
+    assert!(!ok, "one transfer, one opening");
+}
+
+#[tokio::test]
+async fn test_cli_limits_and_a_mistyped_passphrase() {
+    let relay = start_relay().await;
+    let tmp = tempdir().unwrap();
+    std::fs::write(tmp.path().join("a.txt"), b"hello").unwrap();
+    let mut args = vec!["send", "--relay", relay.as_str()];
+    args.extend(std::iter::repeat_n("a.txt", 21));
+    let (ok, text) = ember(tmp.path(), &args).await;
+    assert!(!ok && text.contains("20 files"), "{text}");
+
+    std::fs::File::create(tmp.path().join("large.bin"))
+        .unwrap()
+        .set_len(50 * 1024 * 1024)
+        .unwrap();
+    let (ok, text) = ember(
+        tmp.path(),
+        &["send", "large.bin", "a.txt", "--relay", &relay],
+    )
+    .await;
+    assert!(!ok && text.contains("50 MiB"), "{text}");
+
+    // A typing mistake must not use up a transfer that opens once.
+    let (_, text) = ember(
+        tmp.path(),
+        &[
+            "send",
+            "a.txt",
+            "--passphrase",
+            "right",
+            "--burn",
+            "--relay",
+            &relay,
+        ],
+    )
+    .await;
+    let link = link_in(&text);
+    let (ok, _) = ember(
+        tmp.path(),
+        &[
+            "receive",
+            link,
+            "--passphrase",
+            "wrong",
+            "-o",
+            "b.txt",
+            "--relay",
+            &relay,
+        ],
+    )
+    .await;
+    assert!(!ok);
+    let (ok, text) = ember(
+        tmp.path(),
+        &[
+            "receive",
+            link,
+            "--passphrase",
+            "right",
+            "-o",
+            "b.txt",
+            "--relay",
+            &relay,
+        ],
+    )
+    .await;
+    assert!(ok, "{text}");
+    assert_eq!(std::fs::read(tmp.path().join("b.txt")).unwrap(), b"hello");
+}
+
 #[tokio::test]
 async fn test_cli_send_and_receive_text_end_to_end() {
     let tmp = tempdir().unwrap();

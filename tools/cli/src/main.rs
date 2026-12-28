@@ -12,9 +12,10 @@ use ember_core::thread::{
     MailboxCapability, ThreadSession,
 };
 use ember_core::{
-    build_link, decrypt_drop, decrypt_drop_parts, encrypt_drop, encrypt_drop_to_parts,
-    generate_blob_id, parse_link, strip_metadata, unwrap_key, wrap_key, DropMetadata, LinkPayload,
-    SecretKey, StripStatus,
+    build_link, bundle_names, crc32, decrypt_drop, decrypt_drop_parts, encrypt_drop,
+    encrypt_drop_to_parts, generate_blob_id, parse_link, plan_bundle, read_bundle, strip_metadata,
+    unwrap_key, wrap_key, BundleEntry, BundleItem, DropMetadata, LinkPayload, SecretKey,
+    StripStatus, MAX_BUNDLE_FILES,
 };
 
 #[derive(Parser)]
@@ -78,14 +79,18 @@ enum Commands {
         passphrase: Option<String>,
     },
 
-    /// Send an encrypted file or text drop through a relay server
+    /// Send encrypted files or a text drop through a relay server
     Send {
-        /// Path to the file to send
+        /// Files to send. Several files travel as one transfer.
         #[arg(value_name = "FILE", conflicts_with = "text")]
-        file: Option<PathBuf>,
+        files: Vec<PathBuf>,
+
+        /// Name of a transfer with several files
+        #[arg(short, long, default_value = "Files")]
+        name: String,
 
         /// Text message to send directly (or '-' to read from stdin)
-        #[arg(long, conflicts_with = "file")]
+        #[arg(long, conflicts_with = "files")]
         text: Option<String>,
 
         /// Relay server URL
@@ -118,7 +123,7 @@ enum Commands {
         #[arg(short, long)]
         relay: Option<String>,
 
-        /// Destination path for downloaded file
+        /// Destination: a file, or a folder for a transfer with several files
         #[arg(short, long)]
         output: Option<PathBuf>,
 
@@ -151,6 +156,205 @@ fn now_secs() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+/// 50 MiB, the limit of a relay in its default configuration.
+const MAX_SEND_BYTES: u64 = 50 * 1024 * 1024;
+
+fn size_text(bytes: u64) -> String {
+    format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// Reads files, removes hidden details, and lays several files out as one transfer.
+fn read_files(
+    paths: &[PathBuf],
+    title: &str,
+    no_strip: bool,
+    burn: bool,
+    ttl: u64,
+) -> Result<(Vec<u8>, DropMetadata, String), Box<dyn std::error::Error>> {
+    if paths.len() > MAX_BUNDLE_FILES {
+        return Err(format!(
+            "A transfer can hold {MAX_BUNDLE_FILES} files. You chose {}.",
+            paths.len()
+        )
+        .into());
+    }
+    // Refuse before reading gigabytes into memory.
+    let mut total = 0u64;
+    for path in paths {
+        let info = fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if !info.is_file() {
+            return Err(format!("{} is not a file", path.display()).into());
+        }
+        total += info.len();
+    }
+    if total > MAX_SEND_BYTES {
+        return Err(format!(
+            "{} is more than the limit of 50 MiB for one transfer",
+            size_text(total)
+        )
+        .into());
+    }
+
+    let mut contents = Vec::with_capacity(paths.len());
+    let mut names = Vec::with_capacity(paths.len());
+    for path in paths {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("drop.bin");
+        let raw = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let content = if no_strip {
+            raw
+        } else {
+            let result = strip_metadata(&raw, Some(name))?;
+            match result.status {
+                StripStatus::Stripped {
+                    ref fields_removed, ..
+                } => {
+                    println!("{name}: removed {}", fields_removed.join(", "));
+                    result.data
+                }
+                StripStatus::NoMetadataFound { .. } => raw,
+                StripStatus::UnsupportedFormat { ref reason, .. } => {
+                    println!("{name}: {reason}");
+                    raw
+                }
+            }
+        };
+        names.push(name.to_string());
+        contents.push(content);
+    }
+
+    let created = now_secs();
+    let expires = created + ttl;
+    if contents.len() == 1 {
+        let content = contents.remove(0);
+        let metadata = DropMetadata::new_file(
+            names.remove(0),
+            "application/octet-stream",
+            content.len() as u64,
+            burn,
+            created,
+            expires,
+        );
+        return Ok((content, metadata, format!("file {}", paths[0].display())));
+    }
+
+    let entries: Vec<BundleEntry> = bundle_names(&names)
+        .into_iter()
+        .zip(&contents)
+        .map(|(name, content)| BundleEntry {
+            name,
+            size: content.len() as u64,
+            crc32: crc32(content),
+        })
+        .collect();
+    let plan = plan_bundle(&entries)?;
+    let mut bundle = Vec::with_capacity(plan.total_len as usize);
+    for (header, content) in plan.headers.iter().zip(&contents) {
+        bundle.extend_from_slice(header);
+        bundle.extend_from_slice(content);
+    }
+    bundle.extend_from_slice(&plan.trailer);
+    let metadata = DropMetadata::new_bundle(
+        title,
+        bundle.len() as u64,
+        entries.len() as u32,
+        burn,
+        created,
+        expires,
+    );
+    let description = format!("\"{}\", {} files", metadata.bundle_title(), entries.len());
+    Ok((bundle, metadata, description))
+}
+
+/// The files of a bundle, or `None` when the content has to be treated as one ordinary file.
+fn bundle_items(metadata: &DropMetadata, content: &[u8]) -> Option<Vec<BundleItem>> {
+    if !metadata.is_bundle() {
+        return None;
+    }
+    read_bundle(&mut std::io::Cursor::new(content), content.len() as u64).ok()
+}
+
+/// Saves the files into a new folder, or into the folder given with `--output`.
+/// Files that already exist are never replaced.
+fn save_bundle(
+    metadata: &DropMetadata,
+    items: &[BundleItem],
+    content: &[u8],
+    output: Option<PathBuf>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let folder = output.unwrap_or_else(|| {
+        let title = metadata.bundle_title();
+        (1..)
+            .map(|n| match n {
+                1 => PathBuf::from(&title),
+                _ => PathBuf::from(format!("{title} ({n})")),
+            })
+            .find(|path| !path.exists())
+            .expect("there is always another number")
+    });
+    fs::create_dir_all(&folder)?;
+    let names: Vec<&str> = items.iter().map(|item| item.entry.name.as_str()).collect();
+    let mut failed = 0;
+    for (item, name) in items.iter().zip(bundle_names(&names)) {
+        let start = item.offset as usize;
+        let bytes = &content[start..start + item.entry.size as usize];
+        let path = folder.join(&name);
+        let result = if crc32(bytes) != item.entry.crc32 {
+            Err(std::io::Error::other("the file changed while it was sent"))
+        } else {
+            use std::io::Write;
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .and_then(|mut file| file.write_all(bytes))
+        };
+        match result {
+            Ok(()) => println!("Saved {} ({} bytes)", path.display(), bytes.len()),
+            Err(problem) => {
+                failed += 1;
+                eprintln!("Not saved {}: {problem}", path.display());
+            }
+        }
+    }
+    if failed > 0 {
+        return Err(format!("{failed} of {} files were not saved", items.len()).into());
+    }
+    println!("Received successfully!");
+    Ok(())
+}
+
+/// Repeats a request that is safe to repeat, when the connection or the relay fails for a moment.
+async fn with_retries(
+    request: impl Fn() -> reqwest::RequestBuilder,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    const ATTEMPTS: u32 = 5;
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let problem = match request().send().await {
+            Ok(response) if response.status().is_success() => match response.bytes().await {
+                Ok(bytes) => return Ok(bytes.to_vec()),
+                Err(error) => error.without_url().to_string(),
+            },
+            Ok(response) => {
+                let status = response.status();
+                if !status.is_server_error() && status != reqwest::StatusCode::TOO_MANY_REQUESTS {
+                    return Err(format!("HTTP {status}").into());
+                }
+                format!("HTTP {status}")
+            }
+            Err(error) => error.without_url().to_string(),
+        };
+        if attempt == ATTEMPTS {
+            return Err(problem.into());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250 << attempt)).await;
+    }
 }
 
 #[tokio::main]
@@ -313,6 +517,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if !text.ends_with('\n') {
                     println!();
                 }
+            } else if let Some(items) = bundle_items(&metadata, &decrypted_content) {
+                save_bundle(&metadata, &items, &decrypted_content, output)?;
             } else {
                 let out_file =
                     output.unwrap_or_else(|| PathBuf::from(metadata.sanitized_file_name()));
@@ -327,7 +533,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         Commands::Send {
-            file,
+            files,
+            name,
             text,
             relay,
             passphrase,
@@ -353,57 +560,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let meta =
                     DropMetadata::new_text(content_bytes.len() as u64, burn, created, expires);
                 (content_bytes, meta, "text drop".to_string())
-            } else if let Some(ref file_path) = file {
-                if !file_path.exists() {
-                    eprintln!("Error: file not found: {}", file_path.display());
-                    std::process::exit(1);
-                }
-
-                let raw = fs::read(file_path)?;
-                let file_name = file_path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("drop.bin");
-
-                let content = if no_strip {
-                    raw
-                } else {
-                    let res = strip_metadata(&raw, Some(file_name))?;
-                    match res.status {
-                        StripStatus::Stripped {
-                            ref fields_removed, ..
-                        } => {
-                            println!(
-                                "Stripped metadata before sending: {}",
-                                fields_removed.join(", ")
-                            );
-                            res.data
-                        }
-                        StripStatus::NoMetadataFound { .. } => raw,
-                        StripStatus::UnsupportedFormat { ref reason, .. } => {
-                            println!("Note: {reason}");
-                            raw
-                        }
-                    }
-                };
-
-                let created = now_secs();
-                let expires = created + ttl.min(43200);
-                let meta = DropMetadata::new_file(
-                    file_name,
-                    "application/octet-stream",
-                    content.len() as u64,
-                    burn,
-                    created,
-                    expires,
-                );
-                (content, meta, format!("file {}", file_path.display()))
+            } else if !files.is_empty() {
+                read_files(&files, &name, no_strip, burn, ttl.min(43200))?
             } else {
                 eprintln!(
                     "Error: Specify a file path or provide --text <message> (use '-' for stdin)"
                 );
                 std::process::exit(1);
             };
+
+            if content.len() as u64 > MAX_SEND_BYTES {
+                eprintln!(
+                    "Error: {} is more than the limit of 50 MiB for one transfer.",
+                    size_text(content.len() as u64)
+                );
+                std::process::exit(1);
+            }
 
             let master_key = SecretKey::generate();
             let parts = encrypt_drop_to_parts(&master_key, &metadata, &content)?;
@@ -465,15 +637,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             // 2. Upload parts
             for (idx, part) in parts.iter().enumerate() {
-                let put_resp = client
-                    .put(format!("{relay_base}/v1/blobs/{blob_id}/parts/{idx}"))
-                    .header("Authorization", format!("Bearer {delete_token}"))
-                    .body(part.clone())
-                    .send()
-                    .await?;
-
-                if !put_resp.status().is_success() {
-                    eprintln!("Failed to upload part {idx}: HTTP {}", put_resp.status());
+                let sent = with_retries(|| {
+                    client
+                        .put(format!("{relay_base}/v1/blobs/{blob_id}/parts/{idx}"))
+                        .header("Authorization", format!("Bearer {delete_token}"))
+                        .body(part.clone())
+                })
+                .await;
+                if let Err(problem) = sent {
+                    eprintln!("Failed to upload part {idx}: {problem}");
+                    // Nobody has the link yet, so the unfinished upload is of no use.
+                    let _ = client
+                        .delete(format!("{relay_base}/v1/blobs/{blob_id}"))
+                        .header("Authorization", format!("Bearer {delete_token}"))
+                        .send()
+                        .await;
                     std::process::exit(1);
                 }
             }
@@ -536,6 +714,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let client = reqwest::Client::new();
 
+            // The passphrase comes first: a drop that opens once must not be used up by a typing
+            // mistake.
+            let master_key = match payload {
+                LinkPayload::Unprotected(k) => {
+                    if passphrase.is_some() {
+                        eprintln!("Error: Passphrase provided for an unprotected drop.");
+                        std::process::exit(1);
+                    }
+                    k
+                }
+                LinkPayload::Protected(wrapped_bytes) => {
+                    let pass = match passphrase {
+                        Some(p) => p,
+                        None => {
+                            eprintln!("Error: Drop is passphrase-protected. Provide --passphrase <passphrase>");
+                            std::process::exit(1);
+                        }
+                    };
+                    unwrap_key(&wrapped_bytes, &pass)?
+                }
+            };
+
             // 1. Fetch metadata
             let meta_resp = client
                 .get(format!("{relay_base}/v1/blobs/{blob_id}"))
@@ -580,39 +780,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 3. Download parts
             let mut parts = Vec::with_capacity(part_count as usize);
             for idx in 0..part_count {
-                let mut req = client.get(format!("{relay_base}/v1/blobs/{blob_id}/parts/{idx}"));
-                if let Some(ref ct) = claim_token {
-                    req = req.header("X-Claim", ct);
-                }
-                let part_resp = req.send().await?;
-                if !part_resp.status().is_success() {
-                    eprintln!("Error downloading part {idx}: HTTP {}", part_resp.status());
-                    std::process::exit(1);
-                }
-                let part_bytes = part_resp.bytes().await?.to_vec();
-                parts.push(part_bytes);
-            }
-
-            // 4. Decrypt
-            let master_key = match payload {
-                LinkPayload::Unprotected(k) => {
-                    if passphrase.is_some() {
-                        eprintln!("Error: Passphrase provided for an unprotected drop.");
+                let part = with_retries(|| {
+                    let req = client.get(format!("{relay_base}/v1/blobs/{blob_id}/parts/{idx}"));
+                    match claim_token {
+                        Some(ref ct) => req.header("X-Claim", ct),
+                        None => req,
+                    }
+                })
+                .await;
+                match part {
+                    Ok(bytes) => parts.push(bytes),
+                    Err(problem) => {
+                        eprintln!("Error downloading part {idx}: {problem}");
                         std::process::exit(1);
                     }
-                    k
                 }
-                LinkPayload::Protected(wrapped_bytes) => {
-                    let pass = match passphrase {
-                        Some(p) => p,
-                        None => {
-                            eprintln!("Error: Drop is passphrase-protected. Provide --passphrase <passphrase>");
-                            std::process::exit(1);
-                        }
-                    };
-                    unwrap_key(&wrapped_bytes, &pass)?
-                }
-            };
+            }
 
             let (metadata, decrypted_content) = decrypt_drop_parts(&master_key, &parts)?;
 
@@ -637,6 +820,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         println!();
                     }
                 }
+            } else if let Some(items) = bundle_items(&metadata, &decrypted_content) {
+                save_bundle(&metadata, &items, &decrypted_content, output)?;
             } else {
                 let out_file =
                     output.unwrap_or_else(|| PathBuf::from(metadata.sanitized_file_name()));
