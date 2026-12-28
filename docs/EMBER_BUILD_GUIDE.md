@@ -995,6 +995,7 @@ Entries:
 - Cover and Stamp on Android and in the browser: `docs/adr/0011-cover-and-stamp.md`. Checked with `tools/cover-check`, which shares no code with Ember. Off in releases. The web receiver does not use it: only the demo does.
 - Browser memory: `docs/design/browser-large-files.md`. About 100 MB instead of 415 MB in the page for a 50 MB transfer. The limit is unchanged. Sizes above 1 GiB are refused, as specification 4.3 asks.
 - `experiments/browser-core` runs the unchanged Rust core in Chromium. Not shipped. It showed that the browser accepts some malformed transfers that the core refuses: a question for the reviewer.
+- Tested on emulators only: Android 11 (whole suite) and Android 12 (saving into a folder through the system picker). Browser tests in Chromium only. No physical phone.
 - Receive has no real code. `ASK_FOR_FILES` is off, the relay has no request endpoints. `claude/security-deps` is not merged. Nothing is deployed.
 - Exact next step: the owner reviews this. C3 and C4 wait for the protocol review.
 ```
