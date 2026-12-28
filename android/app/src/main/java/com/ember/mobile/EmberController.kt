@@ -26,6 +26,7 @@ import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.util.Date
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Where the user is. The tab screens come first; the others open on top of one. */
 enum class Place { Send, Receive, Activity, Settings, Relay, Privacy, Terms, Licences, Message, Details, Prepare, Ticket, Link, Scan, Found, Opened, Receipt }
@@ -128,7 +129,8 @@ class EmberController(
     val hasUnsavedFile get() = received.any { !it.saved }
 
     init {
-        worker.execute {
+        // Only what an earlier run left behind: another Ember window may be using its files.
+        if (tidied.compareAndSet(false, true)) worker.execute {
             context.cacheDir.listFiles().orEmpty()
                 .filter { it.isFile && (it.name.startsWith("ember-verified-") || it.name.startsWith("ember-send-")) }
                 .forEach(FileDropTransfer::wipeAndDelete)
@@ -705,6 +707,9 @@ class EmberController(
     }
 
     private companion object {
+        /** Once for as long as Ember runs. */
+        val tidied = AtomicBoolean()
+
         const val PREVIEW_SIDE = 720
 
         /** For several files at once, on phones with little memory. */

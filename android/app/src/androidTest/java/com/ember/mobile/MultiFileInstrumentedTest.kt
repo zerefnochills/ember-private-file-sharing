@@ -201,7 +201,11 @@ class MultiFileInstrumentedTest {
         on { receiver.openFound() }
         wait(receiver, "opening") { receiver.received.size == 3 }
 
-        val folder = pickFolder()
+        // Android allows access to the folder for as long as the screen that asked is open.
+        ActivityScenario.launch(MainActivity::class.java).use { scenario -> saveInto(pickFolder(scenario), receiver, contents) }
+    }
+
+    private fun saveInto(folder: Uri, receiver: EmberController, contents: List<ByteArray>) {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
         fun saved() = buildMap {
             val columns = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_DOCUMENT_ID)
@@ -234,20 +238,18 @@ class MultiFileInstrumentedTest {
     }
 
     /** Chooses Documents in Android's own folder picker, as a person would. */
-    private fun pickFolder(): Uri {
+    private fun pickFolder(scenario: ActivityScenario<MainActivity>): Uri {
         var chosen: Uri? = null
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                activity.activityResultRegistry.register("folder", ActivityResultContracts.OpenDocumentTree()) { chosen = it }
-                    .launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
-            }
-            val end = System.currentTimeMillis() + 90_000
-            while (chosen == null && System.currentTimeMillis() < end) {
-                Thread.sleep(700)
-                val root = instrumentation.uiAutomation.rootInActiveWindow ?: continue
-                listOf("android:id/button1").flatMap { root.findAccessibilityNodeInfosByViewId(it).orEmpty() }
-                    .firstOrNull { it.isEnabled && it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            }
+        scenario.onActivity { activity ->
+            activity.activityResultRegistry.register("folder", ActivityResultContracts.OpenDocumentTree()) { chosen = it }
+                .launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
+        }
+        val end = System.currentTimeMillis() + 90_000
+        while (chosen == null && System.currentTimeMillis() < end) {
+            Thread.sleep(700)
+            val root = instrumentation.uiAutomation.rootInActiveWindow ?: continue
+            root.findAccessibilityNodeInfosByViewId("android:id/button1").orEmpty()
+                .firstOrNull { it.isEnabled && it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
         return checkNotNull(chosen) { "The folder picker gave no folder" }
     }

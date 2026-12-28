@@ -977,6 +977,8 @@ Entries:
 - Receipts: while Ember is open it asks the relay every 8 seconds on a receipt and every 30 seconds elsewhere, or 60 when nobody answers. It keeps asking after the time limit until the relay gives a final answer. `DropReceipt.confirmed` separates an expiry the phone worked out from one the relay reported.
 - Limit of the opening confirmation: it comes from whoever claimed the drop with its ID. It is not proof that they had the key. Binding the two needs new cryptography and belongs in the Phase 2C design review.
 - Names and small previews stay on the phone. `SentDropsCleanup` (Android's own JobScheduler) removes them one hour after expiry, also when Ember is closed.
+- Fixed on the way: a second Ember window (a link tapped in another app) wiped private files that the first one still used. "Save all" and the other pickers no longer crash on a phone without a file picker.
+- Tested on emulators only: Android 11 (API 30) for the whole instrumentation suite, Android 12 (API 31) for saving into a folder through the system picker. Not run on a physical phone.
 - Exact next step: the owner reviews Phase 2A and 2B. Phase 2C starts with a written design for requests and match codes, not with code.
 ```
 
