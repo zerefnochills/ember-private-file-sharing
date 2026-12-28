@@ -9,13 +9,15 @@
     "build": "node build.js",
     "demo": "node demo/build.js",
     "test:e2e": "node e2e/browser-test.js",
-    "test:prepare": "node e2e/prepare-test.js"
+    "test:prepare": "node e2e/prepare-test.js",
+    "test:demo": "node demo/build.js && node e2e/demo-test.js"
   },
   "license": "AGPL-3.0",
   "dependencies": {
     "libsodium-wrappers-sumo": "^0.8.4"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.63.0"
   }

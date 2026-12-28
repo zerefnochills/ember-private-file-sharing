@@ -153,14 +153,14 @@ private fun NoticeLine(notice: Notice, signal: Boolean) {
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(notice.text, color = tint, style = EmberType.note)
-            notice.fraction?.let { Measure(it, tint) }
+            notice.fraction?.let { Progress(it, tint) }
         }
     }
 }
 
 /** The expiry ruler's ticks, as a measure of how much has arrived. */
 @Composable
-private fun Measure(fraction: Float, color: Color) {
+fun Progress(fraction: Float, color: Color) {
     val filled = EmberTheme.colors.vermilion
     val shown by animateFloatAsState(fraction, tween(240), label = "measure")
     Canvas(Modifier.fillMaxWidth().height(12.dp)) {
@@ -467,16 +467,19 @@ fun TimeRing(fraction: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** Always visible in demo mode, on every screen, also above the keyboard. */
+/** Always visible in demo mode, on every screen, also above the keyboard. [action] is for the demo alone. */
 @Composable
-fun DemoStrip(content: @Composable BoxScope.() -> Unit) {
+fun DemoStrip(action: String? = null, onAction: () -> Unit = {}, content: @Composable BoxScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
         Box(Modifier.weight(1f), content = content)
-        Text(
-            stringResource(R.string.demo_strip),
-            Modifier.fillMaxWidth().background(Color(0xFF0D0D0D)).padding(horizontal = MARGIN, vertical = 7.dp),
-            color = Color(0xFFF7F6F2), style = EmberType.tab,
-        )
+        Row(Modifier.fillMaxWidth().background(Color(0xFF0D0D0D)), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.demo_strip), Modifier.weight(1f).padding(start = MARGIN, end = 8.dp, top = 7.dp, bottom = 7.dp), color = Color(0xFFF7F6F2), style = EmberType.tab)
+            if (action != null) {
+                Box(Modifier.clickable(role = Role.Button, onClick = onAction).heightIn(min = 44.dp).padding(horizontal = MARGIN), Alignment.Center) {
+                    Text(action, color = Color(0xFFFF6E40), style = EmberType.tab)
+                }
+            }
+        }
     }
 }
 

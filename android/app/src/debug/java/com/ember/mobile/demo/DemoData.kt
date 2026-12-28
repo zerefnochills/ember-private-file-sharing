@@ -39,7 +39,7 @@ class DemoData(context: Context) {
         private const val CHECKED = "Hidden details removed: location, camera, author."
         const val LINK = "EMBER DEMO. This is not a real link and opens nothing."
         const val REQUEST = "EMBER DEMO. This is not a real request and receives nothing."
-        const val MATCH = "48 21"
+        const val ADDRESS = "links.example.org"
 
         fun total(files: List<UiFile>): String = "%.1f MB".format(java.util.Locale.ENGLISH, files.sumOf { it.size.substringBefore(' ').toDouble() })
     }

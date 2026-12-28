@@ -31,6 +31,11 @@ import com.ember.mobile.ui.screens.PrepareScreen
 import com.ember.mobile.ui.screens.ReceiptScreen
 import com.ember.mobile.ui.screens.ReceiveScreen
 import com.ember.mobile.ui.screens.ReceivedFolderScreen
+import com.ember.mobile.ui.screens.RequestEnd
+import com.ember.mobile.ui.screens.RequestEndedScreen
+import com.ember.mobile.ui.screens.SenderState
+import com.ember.mobile.ui.screens.SendersScreen
+import com.ember.mobile.ui.screens.UiSender
 import com.ember.mobile.ui.screens.RequestOpenScreen
 import com.ember.mobile.ui.screens.RequestSetupScreen
 import com.ember.mobile.ui.screens.SendOptions
@@ -115,10 +120,23 @@ class ScreenshotsTest {
         stage()
         draw("receive") { ReceiveScreen(null, receive, {}, {}, {}, {}) }
         draw("receive-real") { ReceiveScreen(null, receive, {}, null, {}, {}) }
-        draw("request-setup") { RequestSetupScreen("Rental documents", {}, 360, {}, {}, {}) }
-        draw("request-open") { RequestOpenScreen("Rental documents", DemoData.REQUEST, "20:00", 0, null, {}, {}, {}) }
-        draw("match") { MatchCodeScreen("48 21", "Do they see this code?", "2 files: a picture and a PDF", null, false, {}, {}) }
-        draw("folder") { ReceivedFolderScreen("Rental documents", listOf(data.specimen, data.brief), "20:00", null, {}, {}, {}) }
+        draw("request-setup") { RequestSetupScreen("Rental documents", {}, 60, {}, {}, {}) }
+        fun open(senders: List<UiSender>, waiting: Int = 0, offline: Boolean = false) = @androidx.compose.runtime.Composable {
+            RequestOpenScreen("Rental documents", DemoData.REQUEST, DemoData.ADDRESS, "20:00", senders, waiting, offline, null, {}, {}, {}, {})
+        }
+        val ready = UiSender("a", "482 193", "2 files, 6.9 MB: a picture and a PDF", SenderState.Ready, 102, until = "01:55", files = listOf(data.specimen, data.brief))
+        val second = UiSender("b", "017 554", "1 file, 7.6 MB: a picture", SenderState.Ready, 117, until = "21:30", files = listOf(data.facade))
+        draw("request-open", open(emptyList()))
+        draw("request-ready", open(listOf(ready, second), 2))
+        draw("request-offline", open(listOf(ready), offline = true))
+        draw("match") { MatchCodeScreen("482 193", "Do they see this code?", ready.offer, null, false, {}, {}, 102) }
+        draw("senders") { SendersScreen(listOf(ready, second, ready.copy(id = "c", code = "906 341", state = SenderState.Arriving, progress = 0.4f)), 2, "a", {}, null, {}, {}, {}) }
+        draw("senders-results") {
+            RequestEndedScreen(RequestEnd.ClosedByYou, SenderState.entries.filterNot { it.isLive }.mapIndexed { i, state -> ready.copy(id = "$i", code = "%03d %03d".format(i * 111, 999 - i * 97), state = state) }, {}, {}, {})
+        }
+        draw("request-expired") { RequestEndedScreen(RequestEnd.Expired, listOf(second.copy(state = SenderState.Arrived), ready.copy(state = SenderState.RequestClosed)), {}, {}, {}) }
+        draw("request-paused") { RequestEndedScreen(RequestEnd.TooManyTries, emptyList(), {}, {}, {}) }
+        draw("folder") { ReceivedFolderScreen("Rental documents", listOf(ready.copy(state = SenderState.Arrived), second.copy(state = SenderState.Arrived)), "20:00", null, {}, {}, {}) }
         draw("folder-empty") { ReceivedFolderScreen("Rental documents", emptyList(), "20:00", null, {}, {}, {}) }
         draw("link-error") {
             LinkScreen("https://relay.example.org/d/AAAA", {}, true, false, "", {}, false, {}, null, false, {}, {}, {})

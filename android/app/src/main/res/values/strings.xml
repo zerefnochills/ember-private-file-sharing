@@ -106,21 +106,52 @@
     <string name="open_note">Someone sent you a ticket or a link? Scan it or paste it here.</string>
     <string name="action_scan">Scan a code</string>
     <string name="action_paste">Paste a link</string>
+    <string name="request_two_times">After that, nobody can start sending. Files already sent keep the time limit their sender chose.</string>
+    <string name="request_address">Their phone must show</string>
+    <string name="request_offline">You are offline. Senders see that you are not connected.</string>
+    <string name="action_open_received">Open the folder</string>
+    <string name="action_new_code">Show a new code</string>
+    <string name="request_expired">This request has ended</string>
+    <string name="request_closed">Request closed</string>
+    <string name="request_paused">Too many tries</string>
+    <string name="request_ended_note">Nobody can start sending now.</string>
+    <string name="request_ended_files">Files already sent are not affected. Each keeps the time limit its sender chose.</string>
+    <string name="request_paused_note">Many codes were shown for this request. Someone may be guessing. Show a new code to go on.</string>
+    <string name="senders_title">Compare codes</string>
+    <string name="senders_question">Which code do they read out?</string>
+    <string name="senders_note">Everyone sees only their own code. Pick the one that is read to you.</string>
+    <string name="senders_answered">Answered</string>
+    <string name="action_pick_code">Pick a code</string>
+    <string name="action_match_named">Yes, %1$s matches</string>
+    <string name="sender_ready">Ready to compare</string>
+    <string name="sender_waiting">You said yes. Waiting for them.</string>
+    <string name="sender_arriving">On its way</string>
+    <string name="sender_arrived">Arrived. You can open it until %1$s.</string>
+    <string name="sender_never">This never finished arriving. Nothing was kept.</string>
+    <string name="sender_you_stopped">You stopped. Nothing was accepted. If the codes differed, show a new code.</string>
+    <string name="sender_they_stopped">They stopped. Nothing was sent.</string>
+    <string name="sender_differ">They see a different code. Nothing was sent. Close this request and show a new code.</string>
+    <string name="sender_timed_out">Nobody confirmed in time. Nothing was sent.</string>
+    <string name="sender_lost">They went offline. Nothing was sent.</string>
+    <string name="sender_request_closed">The request ended first. Nothing was sent.</string>
+    <string name="sender_cancelled">They cancelled it. You can no longer open it here.</string>
+    <string name="sender_seconds">%1$d:%2$02d left</string>
+    <string name="folder_from">From %1$s</string>
+    <string name="folder_until">You can open this until %1$s</string>
     <string name="request_setup_title">What do you need?</string>
     <string name="field_request_label">Label</string>
     <string name="field_request_hint">Rental documents</string>
     <string name="request_label_note">They see this label. Ember tells them it does not know who you are.</string>
-    <string name="request_open_for">Open for</string>
+    <string name="request_open_for">Take files for</string>
     <string name="request_accepts">Accepts</string>
-    <string name="request_accepts_value">Pictures, PDFs and text</string>
+    <string name="request_accepts_value">Pictures, PDFs and text files</string>
     <string name="request_control">Control</string>
-    <string name="request_control_value">Each sender sets the time limit and can cancel until you open the files</string>
+    <string name="request_control_value">Each sender chooses how long you can open their files, and can cancel until an opening is reported</string>
     <string name="request_check">Check</string>
-    <string name="request_check_value">You both compare a code before anything is sent</string>
+    <string name="request_check_value">You both compare a six-digit code before anything is sent</string>
     <string name="action_open_request">Show the code</string>
     <string name="request_open_title">Scan this. No number needed.</string>
-    <string name="request_until">Open until %1$s</string>
-    <string name="request_scan_note">Any phone camera works.</string>
+    <string name="request_until">Takes files until %1$s</string>
     <string name="qr_request">QR code for sending files to this phone</string>
     <string name="action_close_request">Close request</string>
     <string name="action_match">Yes, it matches</string>
@@ -130,7 +161,7 @@
     <string name="folder_title">Received</string>
     <string name="folder_waiting">Nothing has arrived yet.</string>
     <string name="folder_waiting_note">Files appear here as people send them.</string>
-    <string name="folder_note">Each sender set how long their files can be opened here. Saving makes your own copy.</string>
+    <string name="folder_note">Each sender chose this time limit. Saving makes your own copy, which stays with you.</string>
     <string name="link_title">Paste the link</string>
     <string name="field_link">Link</string>
     <string name="link_incomplete">This link is not complete. Copy it again, including everything after the # sign.</string>
@@ -379,10 +410,6 @@
         <item quantity="one">%1$d area covered. Tap a cover to change it.</item>
         <item quantity="other">%1$d areas covered. Tap a cover to change it.</item>
     </plurals>
-    <plurals name="action_open_folder">
-        <item quantity="one">Open folder (%1$d file)</item>
-        <item quantity="other">Open folder (%1$d files)</item>
-    </plurals>
     <plurals name="not_added_more">
         <item quantity="one">%1$d more file was not added.</item>
         <item quantity="other">%1$d more files were not added.</item>
@@ -402,5 +429,17 @@
     <plurals name="prepare_code_warning">
         <item quantity="one">There is a code here. It may repeat what you covered. Ember can miss others.</item>
         <item quantity="other">There are %1$d codes here. They may repeat what you covered. Ember can miss others.</item>
+    </plurals>
+    <plurals name="action_compare">
+        <item quantity="one">Compare codes</item>
+        <item quantity="other">Compare %1$d codes</item>
+    </plurals>
+    <plurals name="match_others">
+        <item quantity="one">%1$d more person is ready. They come next.</item>
+        <item quantity="other">%1$d more people are ready. They come next.</item>
+    </plurals>
+    <plurals name="senders_waiting">
+        <item quantity="one">%1$d more person is waiting for a turn.</item>
+        <item quantity="other">%1$d more people are waiting for a turn.</item>
     </plurals>
 </resources>

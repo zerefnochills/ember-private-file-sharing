@@ -7,7 +7,7 @@ const here = import.meta.dirname;
 const web = path.dirname(here);
 const read = (...parts) => fs.readFile(path.join(...parts));
 
-let css = `${await read(web, 'style.css')}\n${await read(here, 'demo.css')}`;
+let css = `${await read(web, 'style.css')}\n${await read(web, 'prepare.css')}\n${await read(here, 'demo.css')}`;
 for (const [url, name] of css.matchAll(/fonts\/([\w-]+\.woff2)/g)) {
     css = css.replace(url, `data:font/woff2;base64,${(await read(web, 'fonts', name)).toString('base64')}`);
 }

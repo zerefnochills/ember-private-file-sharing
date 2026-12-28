@@ -53,7 +53,7 @@ async function mount(page, picture = card, start = undefined) {
         const blob = await (await fetch(`data:application/octet-stream;base64,${data}`)).blob().catch(() => null)
             ?? new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))]);
         window.tool = mountPrepare(document.getElementById('host'), {
-            picture: await loadPicture(blob), start: begin ?? undefined, today: '28 Dec 2026', onUse: (file, work) => window.used.push([file, work]),
+            picture: await loadPicture(blob), start: begin ?? undefined, today: '28 Dec 2026', onBack: () => { window.left = true; }, onUse: (file, work) => window.used.push([file, work]),
         });
     }, [picture, start]);
     await page.waitForFunction(() => window.tool.codes !== null);
@@ -112,7 +112,7 @@ const tests = {
         near((await work(page)).covers[0], [first.left - 0.02, first.top, first.right - 0.02, first.bottom], 0.001);
         // Every control can be reached, and says what it is.
         const names = [];
-        for (let i = 0; i < 25; i++) {
+        for (let i = 0; i < 27; i++) {
             await page.keyboard.press('Tab');
             names.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent.trim()));
         }

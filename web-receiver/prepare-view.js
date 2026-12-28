@@ -6,6 +6,7 @@ import { between, contains, Editor, exportCopy, fitted, gripAt, grown, movedBy, 
 import { drawIcons } from './ui.js';
 
 const PAGE = `
+<div class="tool-bar"><button type="button" class="tool" data-do="back" data-icon="back" aria-label="Back"></button><h1 tabindex="-1">Cover and stamp</h1></div>
 <div class="choice" role="radiogroup" aria-label="Preview">
     <button type="button" role="radio" data-show="after">What they get</button>
     <button type="button" role="radio" data-show="before">Original</button>
@@ -59,14 +60,16 @@ const PAGE = `
     <p class="small">A stamp discourages reuse. It cannot prevent editing, and it does not make a copy official.</p>
 </div>
 <button type="button" class="btn btn-primary" data-do="use"><span>Use this copy</span></button>
-<dialog><h2>A code can still be read</h2><p>A QR code or barcode often repeats what is printed, also what you covered. Anyone can read it with a phone.</p>
+<dialog data-part="leave"><h2>Discard your covers?</h2><p>If you go back now, the picture stays as it was before. Nothing on it will be covered.</p>
+    <div class="actions"><button type="button" class="btn btn-block" data-do="keep"><span>Keep editing</span></button><button type="button" class="btn btn-outline" data-do="discard"><span>Discard</span></button></div></dialog>
+<dialog data-part="code"><h2>A code can still be read</h2><p>A QR code or barcode often repeats what is printed, also what you covered. Anyone can read it with a phone.</p>
     <div class="actions"><button type="button" class="btn btn-block" data-do="keep"><span>Keep editing</span></button><button type="button" class="btn btn-outline" data-do="anyway"><span>Use it anyway</span></button></div></dialog>`;
 
 /**
  * Shows the tool in an element. `onUse` gets the finished file and the work, so that it can be
  * opened again. Returns { editor, close }.
  */
-export function mountPrepare(host, { picture, start, today, onUse, onProblem = () => {} }) {
+export function mountPrepare(host, { picture, start, today, onUse, onBack, onProblem = () => {} }) {
     host.innerHTML = PAGE;
     drawIcons(host);
     const find = selector => host.querySelector(selector);
@@ -271,10 +274,15 @@ export function mountPrepare(host, { picture, start, today, onUse, onProblem = (
             const cover = editor.work.covers[editor.selected] ?? { left: 0, top: 0, right: 1, bottom: 1 };
             keep({ zoom, x: 0.5 - ((cover.left + cover.right) / 2) * zoom, y: 0.5 - ((cover.top + cover.bottom) / 2) * zoom });
         },
-        use: () => (stillVisible().length ? find('dialog').showModal() : use()),
-        keep: () => find('dialog').close(),
+        back: () => (editor.changed ? part('leave').showModal() : onBack()),
+        discard: () => {
+            part('leave').close();
+            onBack();
+        },
+        use: () => (stillVisible().length ? part('code').showModal() : use()),
+        keep: () => host.querySelectorAll('dialog').forEach(dialog => dialog.close()),
         anyway: () => {
-            find('dialog').close();
+            part('code').close();
             use();
         },
     };
@@ -301,6 +309,10 @@ export function mountPrepare(host, { picture, start, today, onUse, onProblem = (
         else if (nudge) editor.nudge(...nudge.split(' ').map(Number), resizing);
         else actions[button.dataset.do]?.();
         update();
+        // A button that has done its work disappears. The keyboard goes on from the place next to it.
+        if (!button.isConnected || button.offsetParent || find('dialog[open]')) return;
+        const next = { stamp: '[data-repeated="no"]', unstamp: '[data-field="purpose"]' }[button.dataset.do];
+        (next ? find(next) : board).focus({ preventScroll: true });
     };
     host.addEventListener('click', listen);
     host.addEventListener('input', event => {
@@ -318,6 +330,8 @@ export function mountPrepare(host, { picture, start, today, onUse, onProblem = (
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !typing) {
             if (event.shiftKey) editor.redo();
             else editor.undo();
+        } else if (event.key === 'Escape' && !find('dialog[open]')) {
+            actions.back();
         } else if (event.target !== board || event.ctrlKey || event.metaKey) {
             return;
         } else if (event.key.toLowerCase() === 'c') {
@@ -335,6 +349,7 @@ export function mountPrepare(host, { picture, start, today, onUse, onProblem = (
     };
     host.addEventListener('keydown', keys);
 
+    find('h1').focus({ preventScroll: true });
     find('[data-field="date"]').value = editor.work.stamp?.date ?? today;
     update();
     // After the first picture is on screen, because this takes a moment.

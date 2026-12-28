@@ -23,51 +23,56 @@
 
         <main class="work">
             <section data-view="request" class="hidden">
+                <div class="address"><p class="label">This page is on</p><p class="address-name">links.example.org</p><p>Their phone must show the same address. If it does not, stop here.</p></div>
                 <dl class="facts">
-                    <div><dt>For</dt><dd>Rental documents</dd></div>
-                    <div><dt>Open until</dt><dd>20:00 today</dd></div>
-                    <div><dt>Accepts</dt><dd>Pictures, PDFs and text</dd></div>
-                    <div><dt>Control</dt><dd>You set the time limit, and you can cancel until the files are opened</dd></div>
+                    <div><dt>They wrote</dt><dd>“Rental documents”</dd></div>
+                    <div><dt>They take files until</dt><dd>20:00 today</dd></div>
+                    <div><dt>They accept</dt><dd>Pictures, PDFs and text files</dd></div>
+                    <div><dt>You decide</dt><dd>How long they can open your files, and what is covered. You can cancel until an opening is reported.</dd></div>
                 </dl>
+                <p class="problem" data-icon="alert"><span>Never send passwords, one-time codes or card PINs.</span></p>
                 <button class="btn btn-block" data-go="files" data-icon="plus"><span>Add sample files</span></button>
             </section>
 
             <section data-view="files" class="hidden">
                 <ul id="files" class="files"></ul>
                 <div class="option">
-                    <div class="option-head"><h2 id="limit-label">Expires in</h2><output id="limit" class="limit"></output></div>
+                    <div class="option-head"><h2 id="limit-label">They can open it for</h2><output id="limit" class="limit"></output></div>
                     <div id="ruler" class="ruler"><input id="minutes" type="range" min="1" max="24" value="12" aria-labelledby="limit-label"></div>
+                    <p class="small">You choose this. It does not depend on when the request ends at 20:00.</p>
                 </div>
                 <label class="option switch"><span><strong>Open once</strong><small>The relay deletes it after the first opening</small></span><input id="once" type="checkbox" checked></label>
-                <button class="btn btn-primary" data-go="match" data-icon="out"><span>Continue</span></button>
+                <button class="btn btn-primary" data-act="ready" data-icon="out"><span>Continue</span></button>
             </section>
 
-            <section data-view="prepare" class="hidden">
-                <div id="board" class="board">
-                    <canvas id="picture" tabindex="0" role="img" aria-label="Sample card. Drag to cover part of it, or press C to cover the next line."></canvas>
-                    <div id="stamp" class="stamp hidden"><b>For flat viewing only</b><span id="stamp-date"></span></div>
-                </div>
-                <p id="cover-state" class="fact" aria-live="polite"></p>
-                <div class="tools">
-                    <button id="do-stamp" class="btn btn-outline" data-icon="stamp"><span>Stamp it</span></button>
-                    <button id="undo" class="btn btn-outline" data-icon="undo"><span>Undo</span></button>
-                </div>
-                <button class="btn btn-primary" id="use-copy"><span>Use this copy</span></button>
-                <p class="small">Covers are solid and become part of a new picture. A stamp discourages reuse. It cannot prevent editing, and it does not make a copy official.</p>
+            <section data-view="prepare" class="hidden"><div id="prepare" class="prepare"></div></section>
+
+            <section data-view="queue" class="hidden">
+                <div class="bar"><div class="bar-moving"></div></div>
+                <p id="queue-words"></p>
+                <button class="btn btn-outline" data-act="leave"><span>Stop</span></button>
             </section>
 
             <section data-view="match" class="hidden">
-                <p class="code">48 21</p>
-                <p class="problem" data-icon="alert"><span>If the codes differ, stop. Someone may have swapped the QR code.</span></p>
+                <p class="code" role="text" aria-label="4 8 2 1 9 3">482 193</p>
+                <p class="fact" id="match-time" role="timer"></p>
+                <p class="problem" data-icon="alert"><span>If the codes differ, stop. Someone may have swapped the QR code. The address must be the same too: <strong>links.example.org</strong></span></p>
                 <div class="actions">
-                    <button class="btn btn-primary" id="matches" data-icon="check"><span>Yes, it matches</span></button>
-                    <button class="btn btn-outline" data-go="stopped"><span>No, stop</span></button>
+                    <button class="btn btn-primary" data-act="yes" data-icon="check"><span>Yes, it matches</span></button>
+                    <button class="btn btn-outline" data-act="no"><span>No, stop</span></button>
                 </div>
             </section>
 
-            <section data-view="sending" class="hidden" aria-live="polite">
+            <section data-view="confirming" class="hidden">
+                <div class="bar"><div class="bar-moving"></div></div>
+                <p>You said yes. Nothing is sent until they do too.</p>
+                <button class="btn btn-outline" data-act="leave"><span>Stop</span></button>
+            </section>
+
+            <section data-view="sending" class="hidden">
                 <div class="bar"><div class="bar-fill" id="sending"></div></div>
-                <p>Pretending to encrypt and upload</p>
+                <p id="sending-words" aria-live="polite"></p>
+                <button class="btn btn-outline" data-act="cancel-sending"><span>Cancel</span></button>
             </section>
 
             <section data-view="sent" class="hidden">
@@ -76,22 +81,23 @@
                     <div class="ticket-body"><dl class="ticket-paper">
                         <div class="ticket-row"><dt>Opening</dt><dd id="row-opening"></dd></div>
                         <div class="ticket-row"><dt>Relay copy</dt><dd id="row-copy"></dd></div>
-                        <div class="ticket-row"><dt>Time limit</dt><dd id="row-limit"></dd></div>
-                    </dl></div>
+                        <div class="ticket-row"><dt>They can open it until</dt><dd id="row-limit"></dd></div>
+                    </dl><p id="mark" class="mark" aria-hidden="true" hidden></p></div>
                 </div></div>
-                <div class="actions after-ticket">
-                    <button class="btn btn-outline" id="ask"><span>Ask the relay</span></button>
-                    <button class="btn btn-block" id="take-back" data-icon="close"><span>Cancel transfer</span></button>
+                <p id="ticket-note"></p>
+                <div class="actions" id="ticket-actions">
+                    <button class="btn btn-block" data-act="take-back" data-icon="close"><span>Cancel transfer</span></button>
+                    <button class="btn btn-outline" data-act="keep" data-icon="copy"><span>Keep this ticket</span></button>
+                    <button class="btn btn-outline" data-act="ask"><span>Ask the relay</span></button>
                 </div>
-                <p class="small"><span id="keep-open">Keep this page open. It is the only place that can cancel this transfer. </span>Deletion covers the relay. They may have saved a copy.</p>
+                <p class="small" id="ticket-small" role="status"></p>
             </section>
 
-            <section data-view="stopped" class="hidden"><button class="btn btn-block" data-go="request"><span>Start again</span></button></section>
-            <section data-view="closed" class="hidden"><p>Requests stay open for 12 hours at most, and the person who made one can close it earlier.</p></section>
-            <section data-view="failed" class="hidden"><button class="btn btn-block" data-go="files"><span>Try again</span></button></section>
+            <section data-view="ended" class="hidden"><button class="btn btn-block" data-act="again"><span></span></button></section>
         </main>
     </div>
-    <p class="demo-strip" role="note">DEMO. Sample files, nothing is sent.</p>
+    <div class="demo-strip"><p role="note">DEMO. Sample files, nothing is sent.</p>
+        <label>Situation <select id="situation"></select></label></div>
     <!-- script -->
 </body>
 </html>

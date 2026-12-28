@@ -70,6 +70,10 @@ jobs:
         run: |
           cargo build --locked -p ember-server -p ember-cli
           npm --prefix web-receiver run test:e2e
+      - name: Cover and Stamp, and the demo, in Chrome
+        run: |
+          npm --prefix web-receiver run test:prepare
+          npm --prefix web-receiver run test:demo
 
   hygiene:
     runs-on: ubuntu-latest

@@ -25,6 +25,7 @@ import com.ember.mobile.today
 import com.ember.mobile.ui.BackBar
 import com.ember.mobile.ui.BlockButton
 import com.ember.mobile.ui.ButtonStyle
+import com.ember.mobile.ui.DemoStrip
 import com.ember.mobile.ui.Display
 import com.ember.mobile.ui.EmberIcon
 import com.ember.mobile.ui.EmberIcons
@@ -50,6 +51,10 @@ import com.ember.mobile.ui.screens.PrepareScreen
 import com.ember.mobile.ui.screens.ReceiptScreen
 import com.ember.mobile.ui.screens.ReceiveScreen
 import com.ember.mobile.ui.screens.ReceivedFolderScreen
+import com.ember.mobile.ui.screens.RequestEnd
+import com.ember.mobile.ui.screens.RequestEndedScreen
+import com.ember.mobile.ui.screens.SenderState
+import com.ember.mobile.ui.screens.SendersScreen
 import com.ember.mobile.ui.screens.RequestOpenScreen
 import com.ember.mobile.ui.screens.RequestSetupScreen
 import com.ember.mobile.ui.screens.SendOptions
@@ -65,9 +70,18 @@ import kotlinx.coroutines.launch
 
 enum class DemoPlace { Tabs, Pick, Message, Details, Prepare, Ticket, RequestSetup, RequestOpen, Match, Folder, Found, Opened, Receipt, Settings }
 
+/** The demo with its strip, where the situations of a request can be chosen. */
+@Composable
+fun Demo(onLeave: () -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    DemoStrip(stringResource(R.string.situations_action), { choosing = true }) {
+        DemoApp(choosing = choosing, onChosen = { choosing = false }, onLeave = onLeave)
+    }
+}
+
 /** The approved flow end to end, with pretend waiting times. Nothing here talks to a relay. */
 @Composable
-fun DemoApp(start: DemoPlace = DemoPlace.Tabs, onLeave: () -> Unit) {
+fun DemoApp(start: DemoPlace = DemoPlace.Tabs, choosing: Boolean = false, onChosen: () -> Unit = {}, onLeave: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val data = remember { DemoData(context) }
@@ -85,8 +99,10 @@ fun DemoApp(start: DemoPlace = DemoPlace.Tabs, onLeave: () -> Unit) {
     var transfers by remember { mutableStateOf(data.transfers) }
     var receipt by remember { mutableStateOf("t1") }
     var label by remember { mutableStateOf("Rental documents") }
-    var minutes by remember { mutableStateOf(360) }
-    var received by remember { mutableStateOf(emptyList<UiFile>()) }
+    var minutes by remember { mutableStateOf(60) }
+    val request = remember { DemoRequest(data, scope) }
+    var picked by remember { mutableStateOf<String?>(null) }
+    var answering by remember { mutableStateOf<String?>(null) }
 
     fun go(next: DemoPlace) {
         notice = null
@@ -108,12 +124,28 @@ fun DemoApp(start: DemoPlace = DemoPlace.Tabs, onLeave: () -> Unit) {
         notice = Notice(resources.getString(text))
     }
 
+    if (choosing) {
+        BackHandler(onBack = onChosen)
+        return SituationPicker(onChosen) { situation ->
+            onChosen()
+            picked = null
+            request.open(situation)
+            go(DemoPlace.RequestOpen)
+        }
+    }
+
+    fun leaveRequest() {
+        request.stop()
+        go(DemoPlace.Tabs)
+    }
+
     BackHandler {
         when (place) {
             DemoPlace.Tabs -> if (tab == Tab.Send) onLeave() else tab = Tab.Send
             DemoPlace.Prepare -> go(DemoPlace.Details)
             DemoPlace.Folder -> go(DemoPlace.RequestOpen)
             DemoPlace.Match -> go(DemoPlace.RequestOpen)
+            DemoPlace.RequestOpen -> leaveRequest()
             else -> go(DemoPlace.Tabs)
         }
     }
@@ -186,37 +218,67 @@ fun DemoApp(start: DemoPlace = DemoPlace.Tabs, onLeave: () -> Unit) {
             onShare = { say(R.string.demo_shared) }, onCopy = { say(R.string.demo_link_copied) },
         )
         DemoPlace.RequestSetup -> RequestSetupScreen(label, { label = it }, minutes, { minutes = it }, { go(DemoPlace.Tabs) }) {
-            received = emptyList()
+            picked = null
+            request.open()
             go(DemoPlace.RequestOpen)
         }
-        DemoPlace.RequestOpen -> {
-            if (received.isEmpty()) {
-                LaunchedEffect(Unit) {
-                    notice = Notice(resources.getString(R.string.demo_waiting), Notice.Kind.Busy)
-                    delay(3_200)
-                    notice = Notice(resources.getString(R.string.demo_connecting))
+        DemoPlace.RequestOpen, DemoPlace.Match, DemoPlace.Folder -> {
+            val end = request.end
+            val ready = request.senders.filter { it.state == SenderState.Ready }
+            val again = {
+                picked = null
+                request.open()
+                go(DemoPlace.RequestOpen)
+            }
+
+            fun compare() {
+                // One person at a time gets the whole screen, and keeps it until they are answered.
+                // Otherwise the screen could change under a finger that is about to say yes.
+                answering = request.senders.filter { it.state == SenderState.Ready }.singleOrNull()?.id
+                go(DemoPlace.Match)
+            }
+            val current = ready.firstOrNull { it.id == answering }
+            // The first code comes up by itself, because both people are waiting for it.
+            LaunchedEffect(request.senders.isEmpty(), place) {
+                if (place == DemoPlace.RequestOpen && end == null && request.senders.size == 1 && ready.size == 1) {
                     delay(700)
-                    go(DemoPlace.Match)
+                    compare()
                 }
             }
-            RequestOpenScreen(label, DemoData.REQUEST, "20:00", received.size, notice, { go(DemoPlace.Tabs) }, { go(DemoPlace.Folder) }) { go(DemoPlace.Tabs) }
-        }
-        DemoPlace.Match -> MatchCodeScreen(
-            DemoData.MATCH, stringResource(R.string.match_question_receiver), stringResource(R.string.demo_offer), notice, busy,
-            onMatch = {
-                later(R.string.progress_download_demo, 1_400) {
-                    go(DemoPlace.Folder)
-                    scope.launch {
-                        for (file in listOf(data.specimen, data.brief)) {
-                            received = received + file
-                            delay(260)
-                        }
-                    }
+            when {
+                place == DemoPlace.Folder -> ReceivedFolderScreen(
+                    label, request.senders, "20:00".takeIf { end == null }, notice, { go(DemoPlace.RequestOpen) }, { say(R.string.demo_saved) },
+                ) {
+                    request.close(RequestEnd.ClosedByYou)
+                    go(DemoPlace.RequestOpen)
                 }
-            },
-            onStop = { go(DemoPlace.Tabs) },
-        )
-        DemoPlace.Folder -> ReceivedFolderScreen(label, received, "20:00", notice, { go(DemoPlace.RequestOpen) }, { say(R.string.demo_saved) }) { go(DemoPlace.Tabs) }
+                end != null -> RequestEndedScreen(end, request.senders, ::leaveRequest, { go(DemoPlace.Folder) }, again)
+                place == DemoPlace.Match && current != null -> MatchCodeScreen(
+                    current.code, stringResource(R.string.match_question_receiver), current.offer, if (request.offline) Notice(stringResource(R.string.request_offline), Notice.Kind.Error) else null, request.offline,
+                    onMatch = { request.yes(current.id) }, onStop = { request.no(current.id) }, seconds = current.seconds, others = ready.size - 1,
+                )
+                place == DemoPlace.Match && ready.isNotEmpty() -> SendersScreen(
+                    request.senders, request.waiting, picked, { picked = it }, notice, { go(DemoPlace.RequestOpen) },
+                    onMatch = {
+                        picked = null
+                        request.yes(it)
+                    },
+                    onStop = {
+                        picked = null
+                        request.no(it)
+                    },
+                )
+                else -> {
+                    // Nobody is left to answer: back to the code, where the results are listed.
+                    LaunchedEffect(place) { if (place == DemoPlace.Match) go(DemoPlace.RequestOpen) }
+                    RequestOpenScreen(
+                        label, DemoData.REQUEST, DemoData.ADDRESS, "20:00", request.senders, request.waiting, request.offline,
+                        if (request.senders.isEmpty()) Notice(stringResource(R.string.demo_waiting), Notice.Kind.Busy) else notice,
+                        ::leaveRequest, ::compare, { go(DemoPlace.Folder) },
+                    ) { request.close(RequestEnd.ClosedByYou) }
+                }
+            }
+        }
         DemoPlace.Found -> FoundScreen(true, "3h 40m left", "7.6 MB", notice, busy, { go(DemoPlace.Tabs) }, { later(R.string.busy_opening) { go(DemoPlace.Opened) } }, { say(R.string.demo_refused) }, { say(R.string.demo_refused) })
         DemoPlace.Opened -> OpenedScreen(
             null, listOf(data.facade), null, data.facade.size, true, notice, busy, { go(DemoPlace.Tabs) }, { say(R.string.demo_saved) }, {},
@@ -263,6 +325,19 @@ fun SamplePicker(all: List<UiFile>, chosen: List<UiFile>, onBack: () -> Unit, on
             ItemRow(file.name, file.size, onClick = { marked = if (file in marked) marked - file else marked + file }, leading = { Thumb(file.name, file.preview) }) {
                 Box(Modifier.size(24.dp).border(1.6.dp, colors.ink), Alignment.Center) { if (file in marked) EmberIcon(EmberIcons.Check, null, size = 18.dp) }
             }
+        }
+    }
+}
+
+@Composable
+private fun SituationPicker(onBack: () -> Unit, onPick: (Situation) -> Unit) {
+    Page(bar = { BackBar(stringResource(R.string.situations_action), onBack) }) {
+        Display(stringResource(R.string.situations_title))
+        Note(stringResource(R.string.situations_note), Modifier.padding(top = 6.dp, bottom = 16.dp))
+        Rule(EmberTheme.colors.rule)
+        for (situation in Situation.entries) {
+            ItemRow(stringResource(situation.title), null, note = stringResource(situation.note), onClick = { onPick(situation) })
+            Rule()
         }
     }
 }
