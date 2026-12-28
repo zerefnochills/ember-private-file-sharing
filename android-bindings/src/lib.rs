@@ -2,10 +2,11 @@ use std::sync::{Arc, Mutex};
 
 use ember_core::thread::derive_rendezvous_mailbox;
 use ember_core::{
-    decrypt_drop, derive_thread_psk, encrypt_drop, generate_handle, is_valid_handle,
-    start_decrypt_stream, start_encrypt_stream, DropDecryptStream, DropEncryptStream, DropMetadata,
-    EncryptedMessagePayload, HandshakeInitiator, HandshakeResponder, HandshakeSessionKeys,
-    LinkPayload, MailboxCapability, SecretKey, StripStatus, ThreadMessage, ThreadSession,
+    bundle_names, decrypt_drop, derive_thread_psk, encrypt_drop, generate_handle, is_valid_handle,
+    plan_bundle, read_bundle, start_decrypt_stream, start_encrypt_stream, BundleEntry,
+    DropDecryptStream, DropEncryptStream, DropMetadata, EncryptedMessagePayload,
+    HandshakeInitiator, HandshakeResponder, HandshakeSessionKeys, LinkPayload, MailboxCapability,
+    SecretKey, StripStatus, ThreadMessage, ThreadSession, MAX_BUNDLE_FILES,
 };
 use zeroize::Zeroize;
 
@@ -45,6 +46,8 @@ pub enum FfiError {
     ThreadReplay,
     #[error("The thread message or handshake is invalid")]
     InvalidThreadMessage,
+    #[error("The files cannot be put together, or taken apart")]
+    InvalidBundle,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -69,6 +72,35 @@ pub struct DropMetadataInfo {
     pub burn: bool,
     pub created_at: u64,
     pub expires_at: u64,
+    /// True when the content is several files that `read_file_bundle` can take apart.
+    pub is_bundle: bool,
+    /// What the sender called the bundle. Empty for anything else.
+    pub title: String,
+}
+
+/// One file of a bundle, before it is laid out.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BundleFile {
+    pub name: String,
+    pub size: u64,
+    pub crc32: u32,
+}
+
+/// What goes around the files: `headers[0]`, file 0, `headers[1]`, file 1, ... `trailer`.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BundleLayout {
+    pub headers: Vec<Vec<u8>>,
+    pub trailer: Vec<u8>,
+    pub total_size: u64,
+}
+
+/// Where a file lies in a decrypted bundle.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BundleFileRange {
+    pub safe_name: String,
+    pub size: u64,
+    pub crc32: u32,
+    pub offset: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -171,13 +203,30 @@ impl EmberEncryptStream {
         if expires_at <= created_at {
             return Err(FfiError::InvalidExpiry);
         }
-        let metadata = DropMetadata::new_file(name, mime, size, burn, created_at, expires_at);
-        let (stream, part0) = start_encrypt_stream(&crypto.key, &metadata)
-            .map_err(|_| FfiError::InvalidCiphertext)?;
-        Ok(Arc::new(Self {
-            stream: Mutex::new(stream),
-            part0: Mutex::new(Some(part0)),
-        }))
+        Self::start(
+            &crypto,
+            DropMetadata::new_file(name, mime, size, burn, created_at, expires_at),
+        )
+    }
+
+    /// Starts a drop whose content is a bundle laid out with `plan_file_bundle`.
+    #[uniffi::constructor]
+    pub fn for_bundle(
+        crypto: Arc<EmberCrypto>,
+        title: String,
+        size: u64,
+        files: u32,
+        burn: bool,
+        created_at: u64,
+        expires_at: u64,
+    ) -> Result<Arc<Self>, FfiError> {
+        if expires_at <= created_at {
+            return Err(FfiError::InvalidExpiry);
+        }
+        Self::start(
+            &crypto,
+            DropMetadata::new_bundle(&title, size, files, burn, created_at, expires_at),
+        )
     }
 
     /// Returns encrypted Message 0 exactly once.
@@ -208,6 +257,61 @@ impl EmberEncryptStream {
             .finish()
             .map_err(|_| FfiError::InvalidCiphertext)
     }
+}
+
+impl EmberEncryptStream {
+    fn start(crypto: &EmberCrypto, metadata: DropMetadata) -> Result<Arc<Self>, FfiError> {
+        let (stream, part0) = start_encrypt_stream(&crypto.key, &metadata)
+            .map_err(|_| FfiError::InvalidCiphertext)?;
+        Ok(Arc::new(Self {
+            stream: Mutex::new(stream),
+            part0: Mutex::new(Some(part0)),
+        }))
+    }
+}
+
+/// Lays several files out as the content of one drop. Names are made safe and unique first.
+#[uniffi::export]
+pub fn plan_file_bundle(files: Vec<BundleFile>) -> Result<BundleLayout, FfiError> {
+    if files.len() > MAX_BUNDLE_FILES {
+        return Err(FfiError::InvalidBundle);
+    }
+    let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+    let entries: Vec<BundleEntry> = bundle_names(&names)
+        .into_iter()
+        .zip(&files)
+        .map(|(name, file)| BundleEntry {
+            name,
+            size: file.size,
+            crc32: file.crc32,
+        })
+        .collect();
+    let plan = plan_bundle(&entries).map_err(|_| FfiError::InvalidBundle)?;
+    Ok(BundleLayout {
+        headers: plan.headers,
+        trailer: plan.trailer,
+        total_size: plan.total_len,
+    })
+}
+
+/// Finds the files in a verified bundle on disk. Fails when it is not exactly a bundle; the
+/// caller then offers the content as one ordinary file.
+#[uniffi::export]
+pub fn read_file_bundle(path: String) -> Result<Vec<BundleFileRange>, FfiError> {
+    let mut file = std::fs::File::open(path).map_err(|_| FfiError::InvalidBundle)?;
+    let len = file.metadata().map_err(|_| FfiError::InvalidBundle)?.len();
+    let items = read_bundle(&mut file, len).map_err(|_| FfiError::InvalidBundle)?;
+    let names: Vec<&str> = items.iter().map(|item| item.entry.name.as_str()).collect();
+    Ok(bundle_names(&names)
+        .into_iter()
+        .zip(&items)
+        .map(|(safe_name, item)| BundleFileRange {
+            safe_name,
+            size: item.entry.size,
+            crc32: item.entry.crc32,
+            offset: item.offset,
+        })
+        .collect())
 }
 
 #[uniffi::export]
@@ -254,6 +358,12 @@ impl EmberDecryptStream {
 
 fn metadata_info(metadata: DropMetadata) -> DropMetadataInfo {
     let safe_name = metadata.sanitized_file_name();
+    let is_bundle = metadata.is_bundle();
+    let title = if is_bundle {
+        metadata.bundle_title()
+    } else {
+        String::new()
+    };
     DropMetadataInfo {
         kind: metadata.kind,
         name: metadata.name,
@@ -263,6 +373,8 @@ fn metadata_info(metadata: DropMetadata) -> DropMetadataInfo {
         burn: metadata.burn,
         created_at: metadata.created,
         expires_at: metadata.expires,
+        is_bundle,
+        title,
     }
 }
 
