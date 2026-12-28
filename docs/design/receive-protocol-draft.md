@@ -159,9 +159,9 @@ code = (first 8 bytes of D as a number) mod 1,000,000, six digits with leading z
 
 1. The receiver chooses `Nr` when it answers message 1, and sends `C` in message 2.
 2. The sender checks message 2, then sends `Ns` in message 3.
-3. The receiver calculates the code. Before it sends message 4, it MUST
-   a. add one to the number of codes shown for this request, in storage that survives a restart, and
-   b. show the code on its screen.
+3. The receiver calculates the code. Before it sends message 4, it MUST do both:
+   - add one to the number of codes shown for this request, in storage that survives a restart
+   - show the code on its screen
 4. The sender checks that `Nr` fits `C`. If not, it stops and shows nothing.
 5. The sender shows the code.
 
@@ -185,7 +185,7 @@ Reasoning, not a proof:
 
 - **Towards the sender,** the attacker sends `C` before it learns `Ns`. `Ns` is random, so the sender's code is decided after the attacker can no longer influence it.
 - **Towards the receiver,** the attacker sends its `Ns` before it learns `Nr`, which `C` hides. When it learns the code, that code has already been counted and shown.
-- The attacker can hold the sender's session at message 4 and use the 60 seconds for tries against the receiver. That is why `r` is in the formula and why step 3a comes before message 4.
+- The attacker can hold the sender's session at message 4 and use the 60 seconds for tries against the receiver. That is why `r` is in the formula and why counting comes before message 4.
 - `h` covers the link, both temporary keys and both handshake messages. Equal codes with different `h` would need a collision or a lucky guess.
 
 ---
@@ -291,7 +291,9 @@ All answers have `Cache-Control: no-store`. Errors keep the form `{"error", "mes
 **`POST /v1/requests`**, proof of work
 
 ```json
-{ "ttl_secs": 3600, "join_token_hash": "<base64url>", "owner_token_hash": "<base64url>", "pow": { "challenge": "…", "nonce": 1 } }
+{ "ttl_secs": 3600,
+  "join_token_hash": "<base64url>", "owner_token_hash": "<base64url>",
+  "pow": { "challenge": "…", "nonce": 1 } }
 → 201 { "id": "<22 characters>", "expires_at": 1800000000 }
 ```
 
@@ -305,8 +307,9 @@ All answers have `Cache-Control: no-store`. Errors keep the form `{"error", "mes
 **`GET /v1/requests/{id}/events?after=<n>&wait=<0 to 25>`**, owner token
 
 ```json
-→ 200 { "events": [ { "n": 7, "session": "<id>", "kind": "message", "seq": 3, "message": "<base64url>" },
-                    { "n": 8, "session": "<id>", "kind": "ended" } ] }
+→ 200 { "events": [
+    { "n": 7, "session": "<id>", "kind": "message", "seq": 3, "message": "…" },
+    { "n": 8, "session": "<id>", "kind": "ended" } ] }
 ```
 
 **`GET /v1/sessions/{id}/messages?after=<seq>&wait=<0 to 25>`**, session token: messages for this sender, and `"receiver": "here" | "away"`.
