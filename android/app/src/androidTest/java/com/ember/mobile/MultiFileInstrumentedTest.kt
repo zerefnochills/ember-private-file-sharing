@@ -1,5 +1,6 @@
 package com.ember.mobile
 
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -240,10 +241,16 @@ class MultiFileInstrumentedTest {
     /** Chooses Documents in Android's own folder picker, as a person would. */
     private fun pickFolder(scenario: ActivityScenario<MainActivity>): Uri {
         var chosen: Uri? = null
+        var hasPicker = true
         scenario.onActivity { activity ->
-            activity.activityResultRegistry.register("folder", ActivityResultContracts.OpenDocumentTree()) { chosen = it }
-                .launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
+            val picker = activity.activityResultRegistry.register("folder", ActivityResultContracts.OpenDocumentTree()) { chosen = it }
+            try {
+                picker.launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
+            } catch (_: ActivityNotFoundException) {
+                hasPicker = false
+            }
         }
+        assumeTrue("trimmed emulator images come without Android's file picker", hasPicker)
         val end = System.currentTimeMillis() + 90_000
         while (chosen == null && System.currentTimeMillis() < end) {
             Thread.sleep(700)
