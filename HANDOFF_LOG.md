@@ -4,6 +4,7 @@ This document tracks current progress and handoffs. See `docs/EMBER_BUILD_GUIDE.
 
 ## CURRENT STATE
 
+- 2026-12-28: Phase 2A and 2B approved. The Phase 2C design (Receive, match code) is in `docs/design/phase-2c-receive.md`, waiting for the owner. **Do not write 2C code before gate G1.** Receipt wording now says "reported opened".
 - 2026-12-28: Phase 2A (several files, resume) and 2B (live receipts, local previews with automatic removal) are on `claude/ember-v1`. See the dated entry in the build guide. Waiting for the owner to review before Phase 2C.
 - 2026-12-27: Ember v1 Phase 0 and the Phase 1 interface are on branch `claude/ember-v1` (see the dated entry in the build guide). Phase 1.5 (refinement and emulator run) is done as well. Waiting for the owner to review it before any backend work. Several flows are demo only and are listed there.
 - Scope: UI Redesign & Hindi removal. Hindi dropped by owner decision, 22 Nov 2026.
