@@ -217,7 +217,10 @@ fun DemoApp(start: DemoPlace = DemoPlace.Tabs, onLeave: () -> Unit) {
         )
         DemoPlace.Folder -> ReceivedFolderScreen(label, received, "20:00", notice, { go(DemoPlace.RequestOpen) }, { say(R.string.demo_saved) }) { go(DemoPlace.Tabs) }
         DemoPlace.Found -> FoundScreen(true, "3h 40m left", "7.6 MB", notice, busy, { go(DemoPlace.Tabs) }, { later(R.string.busy_opening) { go(DemoPlace.Opened) } }, { say(R.string.demo_refused) }, { say(R.string.demo_refused) })
-        DemoPlace.Opened -> OpenedScreen(null, data.facade, true, false, notice, busy, { go(DemoPlace.Tabs) }, { say(R.string.demo_saved) }, { say(R.string.demo_refused) }, { say(R.string.demo_refused) })
+        DemoPlace.Opened -> OpenedScreen(
+            null, listOf(data.facade), null, data.facade.size, true, notice, busy, { go(DemoPlace.Tabs) }, { say(R.string.demo_saved) }, {},
+            { say(R.string.demo_refused) }, { say(R.string.demo_refused) },
+        )
         DemoPlace.Receipt -> {
             val shown = transfers.first { it.id == receipt }
             fun change(state: DropState) {

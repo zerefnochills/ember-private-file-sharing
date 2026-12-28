@@ -85,7 +85,7 @@ class DropLogicTest {
         val drop = SentDrop(host, "id", "token", 1_000, true, true)
         assertEquals(DropState.NotChecked, drop.receiptAt(999).state)
         // Time running out says nothing about whether it was opened.
-        assertEquals(DropReceipt(DropState.Expired, 1_000), drop.receiptAt(1_000))
+        assertEquals("the phone knows this, the relay has not said it", DropReceipt(DropState.Expired, 1_000, confirmed = false), drop.receiptAt(1_000))
         val opened = drop.copy(receipt = DropReceipt(DropState.Opened, 500))
         assertEquals("a confirmation outlives the time limit", DropState.Opened, opened.receiptAt(2_000).state)
         val lapsed = drop.copy(receipt = DropReceipt(DropState.OpeningLapsed, 500))

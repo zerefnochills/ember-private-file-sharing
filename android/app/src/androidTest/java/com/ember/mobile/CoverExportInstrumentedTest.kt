@@ -77,16 +77,16 @@ class CoverExportInstrumentedTest {
         lateinit var controller: EmberController
         instrumentation.runOnMainSync { controller = EmberController(context) }
         try {
-            instrumentation.runOnMainSync { controller.stage(shared) }
-            settle(controller) { controller.staged != null }
-            val first = controller.staged!!.file
-            instrumentation.runOnMainSync { controller.prepare() }
+            instrumentation.runOnMainSync { controller.stage(listOf(shared)) }
+            settle(controller) { controller.staged.isNotEmpty() }
+            val first = controller.staged.single().file.file
+            instrumentation.runOnMainSync { controller.prepare(controller.staged.single().id) }
             settle(controller) { controller.picture != null }
             assertTrue("the photo is shown upright", controller.picture!!.height > controller.picture!!.width)
             instrumentation.runOnMainSync { controller.usePreparation(Preparation(covers)) }
-            settle(controller) { controller.preparation.covers.isNotEmpty() && controller.staged!!.file != first }
+            settle(controller) { controller.preparation.covers.isNotEmpty() && controller.staged.single().file.file != first }
             assertFalse("the uncovered copy must be gone", first.exists())
-            return controller.staged!!.file.readBytes() to controller.fileName
+            return controller.staged.single().file.file.readBytes() to controller.fileName
         } finally {
             instrumentation.runOnMainSync { controller.close() }
             photo.delete()

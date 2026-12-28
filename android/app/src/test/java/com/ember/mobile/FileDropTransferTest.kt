@@ -158,11 +158,11 @@ class FileDropTransferTest {
             FileDropTransfer.receive(prepared, temp.root)
             throw AssertionError("five transient failures should exhaust this request")
         } catch (_: Exception) {
-            // The partial plaintext file is wiped; the in-memory claim is retained for retry.
+            // What has arrived waits in one private file; the in-memory claim is retained for retry.
         }
         assertEquals(1, server.claimCalls)
         assertEquals("fake-claim-token", prepared.activeClaim?.token)
-        assertTrue(temp.root.listFiles().orEmpty().isEmpty())
+        assertEquals(1, temp.root.listFiles().orEmpty().size)
 
         val verified = prepared.use { FileDropTransfer.receive(it, temp.root) }
         verified.use { assertArrayEquals(bytes, it.file.readBytes()) }

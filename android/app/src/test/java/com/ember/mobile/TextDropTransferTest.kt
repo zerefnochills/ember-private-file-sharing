@@ -143,6 +143,13 @@ internal class FakeRelayServer(val burn: Boolean) {
     var partUploadAttempts = 0
     var partDownloadAttempts = 0
     var lastReport: JSONObject? = null
+    var deleteCalls = 0
+    var finishFails = false
+    val uploaded = mutableListOf<Int>()
+    val downloaded = mutableListOf<Int>()
+
+    /** Parts from this one on fail until it is set to null, as when the connection is gone. */
+    var offlineFrom: Int? = null
 
     fun client(host: String) = RelayClient("https://$host") { url -> FakeConnection(url, this) }
 
@@ -187,6 +194,8 @@ internal class FakeRelayServer(val burn: Boolean) {
                 }
                 check(request.getRequestProperty("Authorization") == "Bearer $deleteToken")
                 val index = path.substringAfterLast('/').toInt()
+                if (offlineFrom?.let { index >= it } == true) throw java.net.ConnectException("offline")
+                uploaded += index
                 parts[index] = request.requestBytes.toByteArray()
                 FakeResponse(204, ByteArray(0))
             }
@@ -223,6 +232,8 @@ internal class FakeRelayServer(val burn: Boolean) {
                 }
                 if (burn) check(request.getRequestProperty("X-Claim") == claimToken)
                 val index = path.substringAfterLast('/').toInt()
+                if (offlineFrom?.let { index >= it } == true) throw java.net.ConnectException("offline")
+                downloaded += index
                 val data = requireNotNull(parts[index]).copyOf()
                 if (tamperPartIndex == index) data[data.lastIndex] = (data.last().toInt() xor 1).toByte()
                 FakeResponse(200, data)
@@ -230,6 +241,7 @@ internal class FakeRelayServer(val burn: Boolean) {
 
             request.requestMethod == "POST" && path == "/v1/blobs/$blobId/finish" -> {
                 finishAttempts++
+                if (finishFails) return FakeResponse(500, ByteArray(0))
                 if (finishCommitted) {
                     return if (burn) FakeResponse(404, ByteArray(0)) else FakeResponse(200, ByteArray(0))
                 }
@@ -249,8 +261,10 @@ internal class FakeRelayServer(val burn: Boolean) {
                 json(201, JSONObject().put("id", "BBBBBBBBBBBBBBBBBBBBBB").put("status", "submitted").toString())
             }
 
-            request.requestMethod == "DELETE" && path == "/v1/blobs/$blobId" ->
+            request.requestMethod == "DELETE" && path == "/v1/blobs/$blobId" -> {
+                deleteCalls++
                 FakeResponse(200, ByteArray(0))
+            }
 
             else -> error("Unexpected fake relay request: ${request.requestMethod} ${request.url.path}")
         }

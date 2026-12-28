@@ -22,7 +22,6 @@
     <string name="action_message">Message</string>
     <string name="action_photos">Photos</string>
     <string name="action_add_more">Add more</string>
-    <string name="action_replace">Replace</string>
     <string name="action_empty_folder">Empty</string>
     <string name="folder_empty">Folder, empty</string>
     <string name="recent_title">Recent transfers</string>
@@ -236,9 +235,6 @@
     <string name="progress_solve_pow">Preparing the transfer…</string>
     <string name="progress_create_text_drop">Creating the transfer…</string>
     <string name="progress_create_file_drop">Creating the transfer…</string>
-    <string name="progress_upload_part">Uploading %1$d of %2$d…</string>
-    <string name="progress_encrypt_upload_part">Encrypting and uploading %1$d of %2$d…</string>
-    <string name="progress_upload_final_part">Uploading %1$d of %2$d…</string>
     <string name="progress_finalize_upload">Finishing the upload…</string>
     <string name="progress_finalize_file_upload">Finishing the upload…</string>
     <string name="progress_build_link">Making the link…</string>
@@ -248,8 +244,6 @@
     <string name="progress_claim_file">Opening the transfer…</string>
     <string name="progress_start_download">Starting download…</string>
     <string name="progress_start_file_download">Starting file download…</string>
-    <string name="progress_download_part">Downloading %1$d of %2$d…</string>
-    <string name="progress_download_verify_part">Downloading and checking %1$d of %2$d…</string>
     <string name="progress_authenticate_text">Checking the message…</string>
     <string name="progress_authenticate_file">Checking the file…</string>
     <string name="progress_finish_download">Finishing…</string>
@@ -312,6 +306,25 @@
     <string name="action_discard">Discard</string>
     <string name="action_keep_editing">Keep editing</string>
     <string name="error_unknown_size">Ember could not tell how large this file is, or it is empty. Save it on this phone first, then choose it again.</string>
+    <string name="default_title">Files</string>
+    <string name="action_cancel_upload">Cancel upload</string>
+    <string name="action_go_on">Continue upload</string>
+    <string name="upload_stopped">The upload was interrupted. What has arrived is kept for an hour, so you can go on from here.</string>
+    <string name="upload_cancelling">Stopping the upload</string>
+    <string name="progress_uploading">Encrypting and uploading, %1$d%%</string>
+    <string name="progress_downloading">Downloading and checking, %1$d%%</string>
+    <string name="error_too_large">This is more than 50 MB, the limit for one transfer.</string>
+    <string name="error_no_room">This phone is out of space. Free some, then try again.</string>
+    <string name="not_added_count">%1$s was not added: a transfer holds %2$d files.</string>
+    <string name="not_added_large">%1$s was not added: a transfer holds 50 MB.</string>
+    <string name="not_added_size">%1$s was not added: its size is unknown, or it is empty.</string>
+    <string name="not_added_unreadable">%1$s could not be read.</string>
+    <string name="action_save_all">Save all</string>
+    <string name="receipt_checked">Last answer from the relay: %1$s.</string>
+    <string name="receipt_unanswered">The relay has not answered yet.</string>
+    <string name="upload_expired">The relay no longer has the first part of this upload. Create the link again to start over.</string>
+    <string name="download_stopped">The download was interrupted. Open it again to go on from here.</string>
+    <string name="download_stopped_once">The download was interrupted. Open it again within 10 minutes to go on. After that, the relay deletes it.</string>
     <plurals name="hours">
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
@@ -331,5 +344,17 @@
     <plurals name="action_open_folder">
         <item quantity="one">Open folder (%1$d file)</item>
         <item quantity="other">Open folder (%1$d files)</item>
+    </plurals>
+    <plurals name="not_added_more">
+        <item quantity="one">%1$d more file was not added.</item>
+        <item quantity="other">%1$d more files were not added.</item>
+    </plurals>
+    <plurals name="action_save_rest">
+        <item quantity="one">Save the other file</item>
+        <item quantity="other">Save the other %1$d files</item>
+    </plurals>
+    <plurals name="not_all_saved">
+        <item quantity="one">%1$d of %2$d files was not saved. It is still here, so you can try again.</item>
+        <item quantity="other">%1$d of %2$d files were not saved. They are still here, so you can try again.</item>
     </plurals>
 </resources>

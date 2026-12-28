@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -89,7 +90,8 @@ import com.ember.mobile.R
 val MARGIN = 24.dp
 
 /** The line above the main action: progress, a result, or what went wrong. */
-data class Notice(val text: String, val kind: Kind = Kind.Info) {
+/** [fraction] is how far a transfer is, from 0 to 1, when that is known. */
+data class Notice(val text: String, val kind: Kind = Kind.Info, val fraction: Float? = null) {
     enum class Kind { Info, Busy, Error }
 }
 
@@ -145,10 +147,28 @@ private fun NoticeLine(notice: Notice, signal: Boolean) {
     Row(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         when (notice.kind) {
             Notice.Kind.Error -> EmberIcon(EmberIcons.Alert, null, Modifier.padding(top = 1.dp), 20.dp, tint)
-            Notice.Kind.Busy -> Working(Modifier.padding(top = 6.dp).size(19.dp, 10.dp), tint)
+            Notice.Kind.Busy -> if (notice.fraction == null) Working(Modifier.padding(top = 6.dp).size(19.dp, 10.dp), tint)
             Notice.Kind.Info -> Unit
         }
-        Text(notice.text, color = tint, style = EmberType.note)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(notice.text, color = tint, style = EmberType.note)
+            notice.fraction?.let { Measure(it, tint) }
+        }
+    }
+}
+
+/** The expiry ruler's ticks, as a measure of how much has arrived. */
+@Composable
+private fun Measure(fraction: Float, color: Color) {
+    val filled = EmberTheme.colors.vermilion
+    val shown by animateFloatAsState(fraction, tween(240), label = "measure")
+    Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+        val ticks = 48
+        for (index in 0..ticks) {
+            val x = size.width * index / ticks
+            val done = index <= shown * ticks && shown > 0f
+            drawLine(if (done) filled else color.copy(alpha = 0.35f), Offset(x, if (index % 12 == 0) 0f else 4.dp.toPx()), Offset(x, size.height), 1.4.dp.toPx())
+        }
     }
 }
 

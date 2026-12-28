@@ -26,12 +26,12 @@ class DemoData(context: Context) {
     val all = listOf(facade, poster, brief, specimen, contract)
 
     val transfers = listOf(
-        UiTransfer("t1", "Studio assets", "3 files \u00b7\u00a018.4\u00a0MB", DropState.Waiting, true, "4h left", 0.66f, until = "18:40", preview = facadePreview),
-        UiTransfer("t2", "Notes.pdf", "1 file \u00b7\u00a00.3\u00a0MB", DropState.Opened, true, endedAt = "14:32", until = "17:05"),
-        UiTransfer("t3", "Flat viewing", "2 files \u00b7\u00a01.6\u00a0MB", DropState.Waiting, false, "9h left", 0.78f, until = "23:55", preview = specimen.preview),
-        UiTransfer("t4", "Message", "0.1 kB", DropState.Expired, true, endedAt = "12:00", until = "12:00"),
-        UiTransfer("t5", "Poster.png", "1 file \u00b7\u00a05.1\u00a0MB", DropState.Revoked, true, endedAt = "11:18", until = "16:00", preview = poster.preview),
-        UiTransfer("t6", "Invoice.pdf", "1 file \u00b7\u00a00.2\u00a0MB", DropState.OpeningLapsed, true, endedAt = "10:41", until = "15:30"),
+        UiTransfer("t1", "Studio assets", "3 files \u00b7\u00a018.4\u00a0MB", DropState.Waiting, true, "4h left", 0.66f, until = "18:40", preview = facadePreview, checkedAt = "14:30"),
+        UiTransfer("t2", "Notes.pdf", "1 file \u00b7\u00a00.3\u00a0MB", DropState.Opened, true, endedAt = "14:32", until = "17:05", checkedAt = "14:30"),
+        UiTransfer("t3", "Flat viewing", "2 files \u00b7\u00a01.6\u00a0MB", DropState.Waiting, false, "9h left", 0.78f, until = "23:55", preview = specimen.preview, checkedAt = "14:30"),
+        UiTransfer("t4", "Message", "0.1 kB", DropState.Expired, true, endedAt = "12:00", until = "12:00", checkedAt = "14:30"),
+        UiTransfer("t5", "Poster.png", "1 file \u00b7\u00a05.1\u00a0MB", DropState.Revoked, true, endedAt = "11:18", until = "16:00", preview = poster.preview, checkedAt = "14:30"),
+        UiTransfer("t6", "Invoice.pdf", "1 file \u00b7\u00a00.2\u00a0MB", DropState.OpeningLapsed, true, endedAt = "10:41", until = "15:30", checkedAt = "14:30"),
     )
 
     companion object {

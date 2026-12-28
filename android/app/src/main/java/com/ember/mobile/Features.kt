@@ -8,9 +8,6 @@ object Features {
     /** Receive requests need a new encryption design and an outside review. */
     const val ASK_FOR_FILES = false
 
-    /** Several files in one transfer need version 2 of the drop format. */
-    const val MULTIPLE_FILES = false
-
     /** Works on the device today. Off in release builds until it is tested on real phones. */
     val COVER_AND_STAMP = BuildConfig.DEBUG
 

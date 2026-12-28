@@ -6,7 +6,7 @@ import android.net.Uri
 sealed interface IncomingShare {
     data class Link(val link: String) : IncomingShare
     data class Message(val text: String) : IncomingShare
-    data class SharedFile(val uri: Uri) : IncomingShare
+    data class SharedFiles(val uris: List<Uri>) : IncomingShare
 
     companion object {
         private val emberLink = Regex("""https://[^\s/#]+/d/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+""")

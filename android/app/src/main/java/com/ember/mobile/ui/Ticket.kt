@@ -145,6 +145,9 @@ fun Ticket(torn: Boolean, modifier: Modifier = Modifier, onPaper: Boolean = fals
                     .paper(BodyShape(swing > 0f), fill, edge, false)
                     .drawBehind {
                         if (swing > 0f) return@drawBehind
+                        // Both halves end here. Paper over the seam, or a hairline shows through.
+                        val notch = NOTCH.toPx()
+                        drawLine(fill, Offset(notch, 0f), Offset(size.width - notch, 0f), 3.dp.toPx())
                         val inset = 12.dp.toPx()
                         drawLine(
                             colors.ticketInk.copy(alpha = 0.55f), Offset(inset, 0f), Offset(size.width - inset, 0f), 1.2.dp.toPx(),

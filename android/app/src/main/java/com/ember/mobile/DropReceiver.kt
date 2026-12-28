@@ -5,6 +5,9 @@ import java.io.File
 sealed interface ReceivedDrop {
     data class Text(val text: String) : ReceivedDrop
     data class SavedFile(val file: VerifiedFileReceive) : ReceivedDrop
+
+    /** Several files that were sent together. */
+    data class Bundle(val title: String, val files: List<VerifiedFileReceive>) : ReceivedDrop
 }
 
 /**
@@ -26,6 +29,9 @@ object DropReceiver {
                 prepared.activeClaim = asText.activeClaim
             }
         }
-        return ReceivedDrop.SavedFile(FileDropTransfer.receive(prepared, cacheDir, onProgress))
+        val received = FileDropTransfer.receive(prepared, cacheDir, onProgress)
+        val files = Download.takeApart(received, cacheDir) ?: return ReceivedDrop.SavedFile(received)
+        received.close()
+        return ReceivedDrop.Bundle(received.metadata.bundleTitle.orEmpty(), files)
     }
 }

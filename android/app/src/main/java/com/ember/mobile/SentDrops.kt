@@ -36,7 +36,8 @@ enum class DropState {
     val isOver: Boolean get() = this !in listOf(NotChecked, Waiting, Opening)
 }
 
-data class DropReceipt(val state: DropState, val endedAt: Long? = null)
+/** [confirmed] is false only for an expiry that the phone worked out by itself. */
+data class DropReceipt(val state: DropState, val endedAt: Long? = null, val confirmed: Boolean = true)
 
 /**
  * A drop sent from this device: enough to show it in a list, check on it, or cancel it.
@@ -54,14 +55,23 @@ data class SentDrop(
     /** The whole time limit, to show how much of it is left. */
     val limitSeconds: Long = 0,
     val receipt: DropReceipt = DropReceipt(DropState.NotChecked),
+    /** How many files, or 0 for a message. */
+    val files: Int = if (isFile) 1 else 0,
+    /** When the relay last answered. Null until it has. */
+    val checkedAt: Long? = null,
 ) {
     /** The receipt, adjusted for the one thing the phone can tell by itself: time ran out. */
     fun receiptAt(nowSeconds: Long): DropReceipt =
-        if (!receipt.state.isOver && nowSeconds >= expiresAt) DropReceipt(DropState.Expired, expiresAt) else receipt
+        if (!receipt.state.isOver && nowSeconds >= expiresAt) DropReceipt(DropState.Expired, expiresAt, confirmed = false) else receipt
 }
 
-/** Drops sent from this device, kept until an hour after they expire. */
-internal class SentDrops(context: Context) {
+/**
+ * Drops sent from this device, kept until an hour after they expire. Names and small pictures
+ * stay on this device and go at the same time, also when the app is not opened again: see
+ * [SentDropsCleanup].
+ */
+internal class SentDrops(private val context: Context) {
+    val previews = SentPreviews(context)
     private val preferences = context.getSharedPreferences("ember_sent_drops", Context.MODE_PRIVATE)
 
     fun read(nowSeconds: Long): List<SentDrop> {
@@ -82,13 +92,22 @@ internal class SentDrops(context: Context) {
     fun update(receipts: Map<String, DropReceipt>, nowSeconds: Long): List<SentDrop> =
         read(nowSeconds).map { drop ->
             val next = receipts[drop.blobId]
-            if (next == null || drop.receipt.state.isOver || next.state == DropState.NotChecked) drop else drop.copy(receipt = next)
+            if (next == null || drop.receipt.state.isOver || next.state == DropState.NotChecked) drop else drop.copy(receipt = next, checkedAt = nowSeconds)
         }.also(::write)
+
+    /** Removes what is too old and plans the next removal, for example after a restart of the phone. */
+    fun plan() {
+        val drops = read(System.currentTimeMillis() / 1_000)
+        previews.keepOnly(drops.map { it.blobId })
+        SentDropsCleanup.schedule(context, drops.minOfOrNull { it.expiresAt + KEEP_AFTER_EXPIRY_SECONDS })
+    }
 
     private fun write(drops: List<SentDrop>) {
         preferences.edit().apply {
             if (drops.isEmpty()) remove(KEY) else putString(KEY, encode(drops))
         }.apply()
+        previews.keepOnly(drops.map { it.blobId })
+        SentDropsCleanup.schedule(context, drops.minOfOrNull { it.expiresAt + KEEP_AFTER_EXPIRY_SECONDS })
     }
 
     internal companion object {
@@ -109,7 +128,9 @@ internal class SentDrops(context: Context) {
                         .put("size", drop.size)
                         .put("limit", drop.limitSeconds)
                         .put("state", drop.receipt.state.name)
-                        .put("ended", drop.receipt.endedAt ?: 0),
+                        .put("ended", drop.receipt.endedAt ?: 0)
+                        .put("files", drop.files)
+                        .put("checked", drop.checkedAt ?: 0),
                 )
             }
         }.toString()
@@ -132,6 +153,8 @@ internal class SentDrops(context: Context) {
                         DropState.entries.firstOrNull { it.name == item.optString("state") } ?: DropState.NotChecked,
                         item.optLong("ended").takeIf { it > 0 },
                     ),
+                    files = item.optInt("files", if (item.getBoolean("file")) 1 else 0),
+                    checkedAt = item.optLong("checked").takeIf { it > 0 },
                 )
             }
         }

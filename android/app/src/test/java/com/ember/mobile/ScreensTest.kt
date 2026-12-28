@@ -83,7 +83,7 @@ class ScreensTest {
         compose.onNodeWithText(app.getString(R.string.tab_receive)).performClick()
         assertEquals("asking for files is not built yet", 0, count(R.string.action_ask))
         assertEquals("chat is hidden for launch", 0, count(R.string.thread_start))
-        assertTrue(!Features.ASK_FOR_FILES && !Features.MULTIPLE_FILES && !Features.CHAT)
+        assertTrue(!Features.ASK_FOR_FILES && !Features.CHAT)
     }
 
     @Test

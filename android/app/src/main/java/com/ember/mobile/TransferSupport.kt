@@ -32,24 +32,22 @@ internal fun transferErrorMessage(resources: android.content.res.Resources, erro
         else -> resources.getString(R.string.error_http, error.status)
     }
     is RelayProtocolException -> resources.getString(R.string.error_integrity)
+    is TransferTooLarge -> resources.getString(R.string.error_too_large)
+    is NoRoom -> resources.getString(R.string.error_no_room)
     is UnknownFileSize -> resources.getString(R.string.error_unknown_size)
     is IllegalArgumentException -> resources.getString(R.string.error_check_inputs)
     else -> resources.getString(R.string.error_generic)
 }
 
+/** How far a transfer is, from 0 to 1, or null for steps without a measure. */
+internal fun progressFraction(stage: String): Float? =
+    Regex("part (\\d+) of (\\d+)").find(stage)?.let { (it.groupValues[1].toFloat() - 1) / it.groupValues[2].toFloat() }
+
 internal fun progressMessage(resources: android.content.res.Resources, stage: String): String {
     val indexed = Regex("(Uploading final|Uploading|Downloading|Encrypting and uploading|Downloading and verifying) part (\\d+) of (\\d+)…").matchEntire(stage)
     if (indexed != null) {
-        val part = indexed.groupValues[2].toInt()
-        val total = indexed.groupValues[3].toInt()
-        val resource = when (indexed.groupValues[1]) {
-            "Uploading final" -> R.string.progress_upload_final_part
-            "Uploading" -> R.string.progress_upload_part
-            "Downloading" -> R.string.progress_download_part
-            "Encrypting and uploading" -> R.string.progress_encrypt_upload_part
-            else -> R.string.progress_download_verify_part
-        }
-        return resources.getString(resource, part, total)
+        val percent = (progressFraction(stage)!! * 100).toInt()
+        return resources.getString(if (indexed.groupValues[1].startsWith("Download")) R.string.progress_downloading else R.string.progress_uploading, percent)
     }
     val resource = when (stage) {
         "Requesting proof-of-work challenge…" -> R.string.progress_request_pow
@@ -111,6 +109,11 @@ internal fun queryPickedFile(context: android.content.Context, uri: android.net.
     val fileSize = listOf(measured, size).firstOrNull { it != null && it > 0 } ?: throw UnknownFileSize()
     return PickedFile(safeName, context.contentResolver.getType(uri) ?: "application/octet-stream", fileSize)
 }
+
+internal fun fileNameOf(context: android.content.Context, uri: android.net.Uri): String? =
+    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    }
 
 internal fun String.safeSuggestedFileName(): String = substringAfterLast('/').substringAfterLast('\\')
     .filterNot(Char::isISOControl).takeIf(String::isNotBlank)?.take(180) ?: "ember-file.bin"

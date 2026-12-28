@@ -59,6 +59,10 @@ data class UiTransfer(
     val until: String = "",
     val received: Boolean = false,
     val preview: ImageBitmap? = null,
+    /** False when only the phone's own clock says that the time is up. */
+    val confirmed: Boolean = true,
+    /** Clock time of the relay's last answer, or null when it has not answered yet. */
+    val checkedAt: String? = null,
 )
 
 @Composable
@@ -172,7 +176,14 @@ fun ReceiptScreen(
                 PurposeStamp(stringResource(mark), transfer.endedAt.orEmpty(), Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp, end = 14.dp), 15.sp)
             }
         }
-        Note(stringResource(R.string.receipt_copies), Modifier.padding(top = 32.dp))
+        // Until there is a final answer, it matters how old the last one is.
+        if (!state.isOver || !transfer.confirmed) {
+            Note(
+                transfer.checkedAt?.let { stringResource(R.string.receipt_checked, it) } ?: stringResource(R.string.receipt_unanswered),
+                Modifier.padding(top = 32.dp), EmberTheme.colors.ink,
+            )
+        }
+        Note(stringResource(R.string.receipt_copies), Modifier.padding(top = if (!state.isOver || !transfer.confirmed) 8.dp else 32.dp))
     }
 }
 
@@ -203,8 +214,8 @@ private fun ReceiptFacts(transfer: UiTransfer) {
         DropState.NotChecked -> stringResource(R.string.fact_copy_unchecked)
         DropState.Waiting, DropState.Opening -> stringResource(R.string.fact_copy_kept, transfer.until)
         DropState.GoneUnexplained -> stringResource(R.string.fact_copy_gone)
-        // The phone knows the time ran out by itself; the relay has not necessarily been asked.
-        DropState.Expired -> stringResource(R.string.fact_copy_expired, transfer.until)
+        // The phone knows by itself that the time ran out. Deletion is only reported by the relay.
+        DropState.Expired -> if (transfer.confirmed) stringResource(R.string.fact_copy_deleted) + at else stringResource(R.string.fact_copy_expired, transfer.until)
         else -> stringResource(R.string.fact_copy_deleted) + at
     }
     Column(Modifier.fillMaxWidth()) {

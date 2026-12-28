@@ -71,6 +71,8 @@ data class UiFile(
     val checked: String? = null,
     val warning: String? = null,
     val isPicture: Boolean = false,
+    /** A received file that is stored where the person chose. */
+    val saved: Boolean = false,
 )
 
 @Composable
@@ -88,8 +90,6 @@ fun SendScreen(
     onClear: () -> Unit,
     onViewAll: () -> Unit,
     onOpen: (UiTransfer) -> Unit,
-    /** True while a transfer can hold one file: a new choice then replaces it. */
-    singleFile: Boolean = false,
 ) {
     val colors = EmberTheme.colors
     Page(bar = { HomeBar(onSettings) }, notice = notice, tabs = tabs) {
@@ -110,7 +110,7 @@ fun SendScreen(
         } else {
             BlockButton(stringResource(R.string.action_continue), onContinue, style = ButtonStyle.Vermilion, icon = EmberIcons.ArrowOut, iconAfter = true, enabled = !busy)
             QuietPair(
-                { QuietAction(stringResource(if (singleFile) R.string.action_replace else R.string.action_add_more), EmberIcons.Plus, onAddFiles, it, !busy) },
+                { QuietAction(stringResource(R.string.action_add_more), EmberIcons.Plus, onAddFiles, it, !busy) },
                 { QuietAction(stringResource(R.string.action_empty_folder), EmberIcons.Close, onClear, it, !busy) },
                 Modifier.padding(top = 8.dp),
             )
@@ -179,13 +179,24 @@ fun DetailsScreen(
     onRemove: (UiFile) -> Unit,
     onPrepare: ((UiFile) -> Unit)?,
     onCreate: () -> Unit,
+    /** An upload is running, and [onCancel] stops it. */
+    uploading: Boolean = false,
+    /** An upload was interrupted, and creating the link goes on with it. */
+    stopped: Boolean = false,
+    onCancel: () -> Unit = {},
 ) {
     val colors = EmberTheme.colors
     var editing by remember { mutableStateOf(false) }
     Page(
         bar = { BackBar(stringResource(R.string.details_title), onBack) },
         notice = notice,
-        actions = { CreateLink(busy, files.isNotEmpty() && name.isNotBlank() && options.isComplete, onCreate) },
+        actions = {
+            if (uploading) {
+                BlockButton(stringResource(R.string.action_cancel_upload), onCancel, style = ButtonStyle.Outline, icon = EmberIcons.Close)
+            } else {
+                CreateLink(busy, files.isNotEmpty() && name.isNotBlank() && options.isComplete, onCreate, stopped)
+            }
+        },
     ) {
         if (editing) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -217,9 +228,9 @@ fun DetailsScreen(
 }
 
 @Composable
-private fun CreateLink(busy: Boolean, ready: Boolean, onCreate: () -> Unit) {
+private fun CreateLink(busy: Boolean, ready: Boolean, onCreate: () -> Unit, stopped: Boolean = false) {
     BlockButton(
-        stringResource(if (busy) R.string.action_creating else R.string.action_create_link), onCreate,
+        stringResource(if (busy) R.string.action_creating else if (stopped) R.string.action_go_on else R.string.action_create_link), onCreate,
         style = ButtonStyle.Vermilion, icon = if (busy) null else EmberIcons.ArrowOut, iconAfter = true, enabled = !busy && ready,
     )
 }

@@ -125,8 +125,22 @@ class ScreenshotsTest {
             LinkScreen("https://relay.example.org/d/AAAAAAAAAAAAAAAAAAAAAA#AQBF_9Uu5ZEwNj8dmhNnO", {}, false, true, "abc", {}, false, {}, Notice(RuntimeEnvironment.getApplication().getString(R.string.error_missing_drop), Notice.Kind.Error), false, {}, {}, {})
         }
         draw("found") { FoundScreen(true, "3h 40m left", "7.6 MB", null, false, {}, {}, {}, {}) }
-        draw("opened-file") { OpenedScreen(null, data.facade, true, false, null, false, {}, {}, {}, {}) }
-        draw("opened-message") { OpenedScreen("Meet at the north gate, 6:40. Bring the signed copies.", null, true, false, null, false, {}, {}, {}, {}) }
+        draw("opened-file") { OpenedScreen(null, listOf(data.facade), null, "7.6 MB", true, null, false, {}, {}, {}, {}, {}) }
+        draw("opened-files") {
+            OpenedScreen(null, listOf(data.facade.copy(saved = true), data.poster, data.brief), "Studio assets", facts, true, null, false, {}, {}, {}, {}, {})
+        }
+        draw("uploading") {
+            DetailsScreen(
+                "Studio assets", {}, three, facts, SendOptions(), {}, Notice("Encrypting and uploading, 42%", Notice.Kind.Busy, 0.42f), true, {}, {}, null, {}, uploading = true,
+            )
+        }
+        draw("upload-stopped") {
+            DetailsScreen(
+                "Studio assets", {}, three, facts, SendOptions(), {},
+                Notice(RuntimeEnvironment.getApplication().getString(R.string.upload_stopped), Notice.Kind.Error), false, {}, {}, null, {}, stopped = true,
+            )
+        }
+        draw("opened-message") { OpenedScreen("Meet at the north gate, 6:40. Bring the signed copies.", emptyList(), null, "", true, null, false, {}, {}, {}, {}, {}) }
     }
 
     @Test

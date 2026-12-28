@@ -1,6 +1,7 @@
 package com.ember.mobile
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +60,31 @@ class RealRelaySentDropsTest {
         }
         assertEquals(DropState.Opened, check(drop))
         assertEquals("too late, and it says why", DropState.Opened, SentDrops.takeBack(drop, 1, client()).state)
+    }
+
+    @Test
+    fun severalFilesGoThroughARealRelayAndTheReceiptFollows() {
+        assumeTrue(host != null)
+        val folder = Files.createTempDirectory("ember-test").toFile()
+        try {
+            val files = listOf(1_500_000, 12, 90_000).mapIndexed { i, size ->
+                val bytes = ByteArray(size) { (it * (i + 3) % 251).toByte() }
+                FileDropTransfer.prepareForSend(bytes.inputStream(), "file $i.bin", "application/octet-stream", size.toLong(), folder)
+            }
+            val upload = Upload("relay.example.org", UploadContent.of(files, "Three files"), "a passphrase", true, 3_600, client())
+            val link = upload.use { it.run() }
+            val blob = upload.created!!
+            val drop = SentDrop("relay.example.org", blob.id, blob.deleteToken, blob.expiresAt.toLong(), true, true, files = 3)
+            assertEquals(DropState.Waiting, check(drop))
+            FileDropTransfer.prepareReceive(link, "a passphrase") { client() }.use { prepared ->
+                val opened = DropReceiver.open(prepared, folder) as ReceivedDrop.Bundle
+                assertEquals("Three files", opened.title)
+                opened.files.zip(files).forEach { (got, sent) -> assertTrue(got.file.readBytes().contentEquals(sent.file.readBytes())) }
+            }
+            assertEquals(DropState.Opened, check(drop))
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test

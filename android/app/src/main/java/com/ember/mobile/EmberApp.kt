@@ -10,20 +10,26 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.ember.mobile.core.EmberCrypto
 import com.ember.mobile.ui.TabBar
 import com.ember.mobile.ui.screens.ActivityScreen
@@ -52,25 +58,34 @@ import kotlinx.coroutines.delay
 fun EmberApp(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onShareLink: (String) -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val app = remember { EmberController(context.applicationContext) }
+    // Lives longer than the screen: turning the phone or switching to dark mode must not
+    // interrupt an upload or lose a file that opens once.
+    val activity = checkNotNull(LocalActivity.current) as ComponentActivity
+    val app = remember(activity) { ViewModelProvider(activity, EmberViewModel.factory(activity.application))[EmberViewModel::class.java].controller }
     var dialog by remember { mutableStateOf<Dialog?>(null) }
     var chat by remember { mutableStateOf<Chat?>(null) }
 
-    DisposableEffect(app) { onDispose { app.close() } }
-    LaunchedEffect(app) {
-        while (true) {
-            delay(20_000)
-            app.tick()
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(app, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                app.tick()
+                app.refresh()
+                delay(app.refreshAfterMillis)
+            }
         }
     }
+    LaunchedEffect(app.place) { if (app.place == Place.Receipt || app.place == Place.Activity) app.refresh() }
     LaunchedEffect(incoming, app.termsAccepted, app.busy) {
         if (incoming == null || !app.termsAccepted || app.busy) return@LaunchedEffect
         app.incoming(incoming)
         onIncomingHandled()
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.stage(uri) }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { app.save(it) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) app.stage(it) }
+    var saving by rememberSaveable { mutableStateOf("") }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { app.save(saving, it) }
+    val folderSaver = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { app.saveAll(it) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) app.go(Place.Scan) else app.fail(R.string.camera_denied)
     }
@@ -110,8 +125,7 @@ fun EmberApp(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSha
 
     when (app.place) {
         Place.Send -> SendScreen(
-            files = listOfNotNull(app.stagedUi()), recent = app.transfers(), notice = app.notice, busy = app.busy, tabs = tabs, onSettings = settings,
-            // One file per transfer until the format carries more: a new choice replaces the last.
+            files = app.stagedUi(), recent = app.transfers(), notice = app.notice, busy = app.busy, tabs = tabs, onSettings = settings,
             onAddFiles = { picker.launch(arrayOf("*/*")) },
             onMessage = { app.go(Place.Message) },
             onPhotos = { picker.launch(arrayOf("image/*", "video/*")) },
@@ -119,26 +133,23 @@ fun EmberApp(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSha
             onClear = app::clearStaged,
             onViewAll = { app.go(Place.Activity) },
             onOpen = { app.show(it.id) },
-            singleFile = !Features.MULTIPLE_FILES,
         )
-        Place.Message -> MessageScreen(app.message, { app.message = it }, app.options, { app.options = it }, app.notice, app.busy, ::back, app::sendMessage)
+        Place.Message -> MessageScreen(app.message, { app.message = it }, app.options, app::choose, app.notice, app.busy, ::back, app::sendMessage)
         Place.Details -> DetailsScreen(
-            name = app.fileName, onName = { app.fileName = it }, files = listOfNotNull(app.stagedUi()),
-            facts = app.facts(1, app.staged?.size ?: 0), options = app.options, onOptions = { app.options = it }, notice = app.notice, busy = app.busy,
+            name = app.fileName, onName = app::rename, files = app.stagedUi(),
+            facts = app.facts(app.staged.size, app.staged.sumOf { it.file.size }), options = app.options, onOptions = app::choose, notice = app.notice, busy = app.busy,
             onBack = ::back,
-            onRemove = {
-                app.clearStaged()
-                app.go(Place.Send)
-            },
-            onPrepare = if (Features.COVER_AND_STAMP) ({ app.prepare() }) else null,
-            onCreate = app::sendFile,
+            onRemove = { app.unstage(it.id) },
+            onPrepare = if (Features.COVER_AND_STAMP) ({ app.prepare(it.id) }) else null,
+            onCreate = app::sendFiles,
+            uploading = app.uploading, stopped = app.uploadStopped, onCancel = app::cancelUpload,
         )
         Place.Prepare -> app.picture?.let { picture ->
             PrepareScreen(picture, app.preparation, today(), app.notice, ::back, app::usePreparation)
         }
         Place.Ticket -> app.created?.let { made ->
             TicketScreen(
-                name = made.drop.name, facts = app.facts(if (made.drop.isFile) 1 else 0, made.drop.size), code = made.link, minutes = made.minutes,
+                name = made.drop.name, facts = app.facts(made.drop.files, made.drop.size), code = made.link, minutes = made.minutes,
                 opensOnce = made.drop.opensOnce, locked = made.passphrase != null, printed = app.ticketPrinted, onPrinted = { app.ticketPrinted = true },
                 notice = app.notice, onClose = ::back, onShare = { onShareLink(made.link) },
                 onCopy = {
@@ -172,9 +183,14 @@ fun EmberApp(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSha
             )
         }
         Place.Opened -> OpenedScreen(
-            message = app.receivedText, file = app.receivedUi(), opensOnce = app.found?.metadata?.burn == true, saved = app.saved,
+            message = app.receivedText, files = app.receivedUi(), title = app.receivedTitle, opensOnce = app.found?.metadata?.burn == true,
+            facts = app.facts(app.received.size, app.received.sumOf { it.file.metadata.size.toLong() }),
             notice = app.notice, busy = app.busy, onDone = ::back,
-            onSave = { app.receivedUi()?.let { saver.launch(it.name) } },
+            onSave = {
+                saving = it.id
+                saver.launch(it.name)
+            },
+            onSaveAll = { folderSaver.launch(null) },
             onReport = { dialog = Dialog.Report }, onBlock = { dialog = Dialog.Block },
             onChat = if (Features.CHAT) ({ app.found?.let { chat = Chat(app.link, it.crypto, false, ThreadRole.Responder) } }) else null,
         )
@@ -260,10 +276,12 @@ private fun Ask(title: Int, note: Int, action: Int, dismiss: () -> Unit, onYes: 
 )
 
 @Composable
-private fun EmberController.stagedUi(): UiFile? = staged?.let { file ->
+private fun EmberController.stagedUi(): List<UiFile> = staged.map { item ->
+    val file = item.file
     val summary = file.summary
     UiFile(
-        id = file.file.name, name = fileName, size = size(file.size), preview = stagedPreview,
+        // One file carries the name of the transfer. Several keep their own.
+        id = item.id, name = if (staged.size == 1) fileName else file.name, size = size(file.size), preview = item.preview,
         checked = if (summary.requiresExplicitPassThrough) null else metadataSummaryMessage(LocalResources.current, summary),
         warning = if (summary.requiresExplicitPassThrough) metadataSummaryMessage(LocalResources.current, summary) else null,
         isPicture = file.mime.startsWith("image/"),

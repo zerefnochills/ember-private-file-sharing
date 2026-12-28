@@ -41,7 +41,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun takeIncoming(source: Intent?): IncomingShare? {
-        if (source?.action != Intent.ACTION_VIEW && source?.action != Intent.ACTION_SEND) return null
+        if (source?.action !in listOf(Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE) || source == null) return null
         val received = readShare(source)
         source.data = null
         source.removeExtra(Intent.EXTRA_TEXT)
@@ -53,11 +53,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun readShare(source: Intent): IncomingShare? {
         if (source.action == Intent.ACTION_VIEW) return source.dataString?.let(IncomingShare::Link)
-        val file = IntentCompat.getParcelableExtra(source, Intent.EXTRA_STREAM, Uri::class.java)
-        // Only files that another app grants access to, never a path into Ember's own storage.
-        if (file != null) {
-            return file.takeIf { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
-                ?.let(IncomingShare::SharedFile)
+        val files = if (source.action == Intent.ACTION_SEND_MULTIPLE) {
+            IntentCompat.getParcelableArrayListExtra(source, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        } else {
+            listOfNotNull(IntentCompat.getParcelableExtra(source, Intent.EXTRA_STREAM, Uri::class.java))
+        }
+        if (files.isNotEmpty()) {
+            // Only files that another app grants access to, never a path into Ember's own storage.
+            return files.filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
+                .takeIf { it.isNotEmpty() }?.let(IncomingShare::SharedFiles)
         }
         return source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(IncomingShare::fromText)
     }

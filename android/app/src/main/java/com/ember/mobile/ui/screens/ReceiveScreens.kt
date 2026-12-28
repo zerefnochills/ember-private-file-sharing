@@ -335,49 +335,78 @@ fun FoundScreen(
     }
 }
 
-/** An opened transfer. [message] is set for text, [file] for a file. */
+/** An opened transfer: a [message], one file, or several files that the sender called [title]. */
 @Composable
 fun OpenedScreen(
     message: String?,
-    file: UiFile?,
+    files: List<UiFile>,
+    title: String?,
+    facts: String,
     opensOnce: Boolean,
-    saved: Boolean,
     notice: Notice?,
     busy: Boolean,
     onDone: () -> Unit,
-    onSave: () -> Unit,
+    onSave: (UiFile) -> Unit,
+    onSaveAll: () -> Unit,
     onReport: () -> Unit,
     onBlock: () -> Unit,
     onChat: (() -> Unit)? = null,
 ) {
     val colors = EmberTheme.colors
+    val single = files.singleOrNull()?.takeIf { title == null }
+    val waiting = files.filterNot { it.saved }
     Page(
         bar = { CloseBar(onDone) },
         notice = notice,
         actions = {
-            if (file != null && !saved) {
-                BlockButton(stringResource(R.string.action_save_file), onSave, style = ButtonStyle.Vermilion, icon = EmberIcons.Receive, enabled = !busy)
-            } else {
-                BlockButton(stringResource(R.string.action_done), onDone, enabled = !busy)
+            when {
+                waiting.isEmpty() -> BlockButton(stringResource(R.string.action_done), onDone, enabled = !busy)
+                single != null -> BlockButton(stringResource(R.string.action_save_file), { onSave(single) }, style = ButtonStyle.Vermilion, icon = EmberIcons.Receive, enabled = !busy)
+                else -> BlockButton(
+                    if (waiting.size == files.size) stringResource(R.string.action_save_all) else pluralStringResource(R.plurals.action_save_rest, waiting.size, waiting.size),
+                    onSaveAll, style = ButtonStyle.Vermilion, icon = EmberIcons.Folder, enabled = !busy,
+                )
             }
             onChat?.let { BlockButton(stringResource(R.string.thread_join), it, style = ButtonStyle.Outline, icon = EmberIcons.Message, enabled = !busy) }
         },
     ) {
         Display(
-            stringResource(if (message != null) R.string.opened_message else if (saved) R.string.opened_saved else R.string.opened_file),
-            Modifier.padding(bottom = 20.dp),
+            title ?: stringResource(if (message != null) R.string.opened_message else if (waiting.isEmpty()) R.string.opened_saved else R.string.opened_file),
+            Modifier.padding(bottom = if (title == null) 20.dp else 4.dp),
         )
+        if (title != null) Fact(facts, Modifier.padding(bottom = 14.dp), colors.ink)
         if (message != null) {
             Rule(colors.rule)
             SelectionContainer { Text(message, Modifier.padding(vertical = 18.dp), style = EmberType.item.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, lineHeight = EmberType.title.lineHeight * 1.12f)) }
             Rule(colors.rule)
-        } else if (file != null) {
-            TransferFolder(listOf(FolderItem(file.id, file.name, file.preview)), pluralStringResource(R.plurals.folder_files, 1, 1), Modifier.padding(horizontal = 34.dp + folderInset() / 2))
+        } else {
+            TransferFolder(
+                files.map { FolderItem(it.id, it.name, it.preview) }, pluralStringResource(R.plurals.folder_files, files.size, files.size),
+                Modifier.padding(horizontal = 34.dp + folderInset() / 2),
+            )
             Rule(colors.rule, Modifier.padding(top = 16.dp))
-            ItemRow(file.name, file.size, leading = { Thumb(file.name, file.preview) })
+            files.forEachIndexed { index, file ->
+                if (index > 0) Rule(modifier = Modifier.padding(start = 73.dp))
+                ItemRow(file.name, file.size, leading = { Thumb(file.name, file.preview) }) {
+                    when {
+                        single != null -> Unit
+                        file.saved -> SavedMark()
+                        else -> QuietAction(stringResource(R.string.action_save), EmberIcons.Receive, { onSave(file) }, enabled = !busy)
+                    }
+                }
+            }
+            if (single == null) Rule()
         }
         Note(stringResource(if (opensOnce) R.string.opened_once_note else R.string.opened_many_note), Modifier.padding(top = 14.dp))
         ReportActions(!busy, onReport, onBlock)
+    }
+}
+
+@Composable
+private fun SavedMark() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        EmberIcon(EmberIcons.Check, null, Modifier.padding(end = 8.dp), 18.dp)
+        Text(stringResource(R.string.opened_saved), style = EmberType.body)
     }
 }
 
