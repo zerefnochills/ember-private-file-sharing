@@ -18,7 +18,10 @@ enum class DropState {
     /** Someone has started opening a one-time drop. */
     Opening,
 
-    /** The recipient's app confirmed opening it, and the relay passed that on. */
+    /**
+     * An opening was reported, and the relay passed that on. Whoever claims the drop can report
+     * it. It proves neither who that was nor that the content was decrypted.
+     */
     Opened,
 
     /** Someone started opening it and never confirmed. The relay then deleted it. */

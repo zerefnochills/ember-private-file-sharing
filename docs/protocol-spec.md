@@ -225,7 +225,7 @@ All endpoints are HTTPS only. No cookies, no accounts. Responses carry `Cache-Co
 | `POST /v1/blobs/{id}/claim` | none | Start a download. For burn blobs: returns `{"claim", "claim_expires_at"}` (10-minute window) and rejects further claims (`409`). For other blobs: returns `{"claim": null}`. |
 | `GET /v1/blobs/{id}/parts/{n}` | `X-Claim` header for burn blobs; none otherwise | Download part n. HTTP `Range` is supported inside a part. |
 | `POST /v1/blobs/{id}/finish` | `X-Claim` | Receiver reports a verified full download; a burn blob is deleted immediately. |
-| `GET /v1/blobs/{id}/receipt` | Bearer delete token | Tells the sender the state: `uploading`, `available`, `claimed`, `recipient_finished`, `claim_lapsed`, `expired`, `revoked` or `removed`, with `ended_at`. `recipient_finished` means the recipient's client called `finish`. Clients MUST NOT present any other state as opened, or a missing confirmation as unopened. |
+| `GET /v1/blobs/{id}/receipt` | Bearer delete token | Tells the sender the state: `uploading`, `available`, `claimed`, `recipient_finished`, `claim_lapsed`, `expired`, `revoked` or `removed`, with `ended_at`. `recipient_finished` means that whoever claimed the drop called `finish`. That needs the blob ID but not K, so it is a report, not proof of decryption. Clients MUST present it as reported, MUST NOT present any other state as opened, and MUST NOT present a missing report as unopened. |
 | `DELETE /v1/blobs/{id}` | Bearer delete token | Sender deletes early. |
 
 Rules:

@@ -183,7 +183,8 @@ fun ReceiptScreen(
                 Modifier.padding(top = 32.dp), EmberTheme.colors.ink,
             )
         }
-        Note(stringResource(R.string.receipt_copies), Modifier.padding(top = if (!state.isOver || !transfer.confirmed) 8.dp else 32.dp))
+        if (state == DropState.Opened) Note(stringResource(R.string.receipt_report_limits), Modifier.padding(top = 32.dp), EmberTheme.colors.ink)
+        Note(stringResource(R.string.receipt_copies), Modifier.padding(top = if (!state.isOver || !transfer.confirmed || state == DropState.Opened) 8.dp else 32.dp))
     }
 }
 

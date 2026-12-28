@@ -88,7 +88,8 @@ Ember is a privacy tool, so it says plainly what it cannot do.
 - **A modified app can ignore expiry rules** on the device that runs it.
 - **The server cannot read content, but it can see metadata** such as timing and network addresses. What is stored is described in [`docs/privacy-and-logging.md`](docs/privacy-and-logging.md).
 - **Deletion is what the relay reports.** Nobody can prove remotely that no copy exists.
-- **No confirmation does not mean unopened.** For drops that can be opened more than once, Ember cannot tell whether anyone did.
+- **"Reported opened" is a report, not proof.** It comes through the relay from whoever claimed the drop. It does not prove who that was, or that anything was read.
+- **No report does not mean unopened.** For drops that can be opened more than once, Ember cannot tell whether anyone did.
 - **Removing hidden details has limits.** Ember removes the fields it knows. What is visible in the file stays, and so do attachments inside a PDF.
 - **Threads are new.** The thread handshake is built on the audited `snow` (Noise) library, but it has not yet had an independent review. No claims are made about thread forward secrecy until it has.
 - **Not an app for classified or government use.**

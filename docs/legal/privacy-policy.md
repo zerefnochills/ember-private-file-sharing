@@ -44,7 +44,7 @@ To maintain service reliability and comply with applicable laws (including CERT-
 ## 3. Data Retention and Deletion
 
 * **Drops:** Deleted from the relay's storage when they expire (at most 12 hours after upload), when the sender deletes them, or after they are opened if "open once" is set. This does not affect copies a recipient has saved.
-* **Deletion Records:** After a drop ends, the relay keeps its random ID, the time, and the reason (opened, expired, deleted by the sender, or removed by the operator) for up to one hour after the drop would have expired, and up to 12 hours for operator removals. Only the sender can read the reason.
+* **Deletion Records:** After a drop ends, the relay keeps its random ID, the time, and the reason (reported opened, expired, deleted by the sender, or removed by the operator) for up to one hour after the drop would have expired, and up to 12 hours for operator removals. Only the sender can read the reason.
 * **Mailbox Messages:** Automatically deleted upon thread closure or after 12 hours from creation.
 * **Abuse Reports:** When a user explicitly files an abuse report, the reporter can choose to include the decrypted content and the decryption key, which then go directly to our moderation review queue. Abuse reports are stored in an isolated, encrypted partition and are automatically purged after 30 days.
 * **Operational Logs:** Server access logs are retained in India on a rolling 180-day retention schedule as required by CERT-In Directions, after which they are permanently overwritten or deleted.

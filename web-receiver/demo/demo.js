@@ -15,7 +15,7 @@ const VIEWS = {
     prepare: ['Cover and stamp', 'Drag across anything they do not need to see.'],
     match: ['Do they see this code too?', 'Compare it with their screen before anything is sent.'],
     sending: ['Sending', ''],
-    sent: ['Sent. No opening confirmed yet.', ''],
+    sent: ['Sent. No opening reported yet.', ''],
     stopped: ['Stopped. Nothing was sent.', 'Ask them to show their code again.'],
     closed: ['This request is closed', 'Ask them for a new code.'],
     failed: ['The relay did not answer', 'Check your connection, then try again. Your files are still on this device.'],
@@ -199,7 +199,7 @@ byId('matches').addEventListener('click', async () => {
     asked = 0;
     byId('ticket-facts').textContent = `${files.length} files \u00b7 1.6 MB`;
     byId('row-limit').textContent = `${later(minutes)}, in ${durationText(minutes)}`;
-    rows('No confirmation. That does not prove it was unopened.', `Kept until ${later(minutes)}`);
+    rows('Nothing reported. That does not prove it was unopened.', `Kept until ${later(minutes)}`);
     setHidden(byId('ask'), false);
     setHidden(byId('take-back'), false);
     setHidden(byId('keep-open'), false);
@@ -211,20 +211,20 @@ byId('ask').addEventListener('click', () => {
     asked++;
     if (asked === 1) {
         byId('title').textContent = 'Opening started';
-        rows('Started, not confirmed yet', byId('row-copy').textContent);
+        rows('Someone started. Nothing reported yet.', byId('row-copy').textContent);
         return;
     }
     if (!byId('once').checked) {
         rows('Cannot be known for a transfer that opens more than once', byId('row-copy').textContent);
         return;
     }
-    rows(`Their device confirmed it, ${later(0)}`, `Relay reports it deleted, ${later(0)}`);
-    finish('Opened');
+    rows(`An opening was reported, ${later(0)}`, `Relay reports it deleted, ${later(0)}`);
+    finish('Reported opened');
     tear(byId('ticket'));
     navigator.vibrate?.([8, 40, 14]);
 });
 byId('take-back').addEventListener('click', () => {
-    rows('No confirmation. That does not prove it was unopened.', `Relay reports it deleted, ${later(0)}`);
+    rows('Nothing reported. That does not prove it was unopened.', `Relay reports it deleted, ${later(0)}`);
     finish('You cancelled it');
 });
 
