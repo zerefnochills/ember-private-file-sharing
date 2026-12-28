@@ -169,16 +169,47 @@ const tests = {
     async 'burn drop interrupted mid-download can be retried'() {
         const drop = await send('--text', 'second try', '--burn');
         await withPage(drop.fragment, async page => {
-            await page.route('**/parts/1', route => route.abort(), { times: 1 });
+            // More failures than the page repairs by itself.
+            await page.route('**/parts/1', route => route.abort(), { times: 4 });
+            const asked = [];
+            page.on('request', req => asked.push(new URL(req.url()).pathname.split('/').slice(4).join('/')));
             await page.goto(drop.url);
             await visible(page, 'view-details');
             await page.click('#btn-download');
             await visible(page, 'view-error');
             await page.click('#btn-retry');
+            await visible(page, 'text-preview');
+            // It went on where it stopped: one claim, and the first part only once.
+            assert.equal(asked.filter(path => path === 'claim').length, 1);
+            assert.equal(asked.filter(path => path === 'parts/0').length, 1);
+            assert.equal(await page.inputValue('#text-preview'), 'second try');
+            assert.match(await page.textContent('#result-burn-status'), /^The relay reports that it deleted this transfer/);
+        });
+    },
+
+    async 'several files are listed, saved one by one, and saved together'() {
+        const names = ['Facade.jpg', 'Brief.pdf', 'नमस्ते é.txt'];
+        const contents = [randomBytes(1_300_000), randomBytes(5_000), Buffer.from('hello')];
+        const paths = names.map(name => path.join(tempDir, name));
+        await Promise.all(paths.map((file, i) => fs.writeFile(file, contents[i])));
+        const drop = await send(...paths, '--name', 'Studio assets', '--burn', '--no-strip');
+        await withPage(drop.fragment, async page => {
+            // One short failure is repaired without telling anyone.
+            await page.route('**/parts/1', route => route.abort(), { times: 1 });
+            await page.goto(drop.url);
             await visible(page, 'view-details');
             await page.click('#btn-download');
-            await visible(page, 'text-preview');
-            assert.equal(await page.inputValue('#text-preview'), 'second try');
+            await visible(page, 'file-list');
+            assert.equal(await page.textContent('#box-title'), 'Studio assets');
+            assert.deepEqual(await page.locator('#file-list .file-name').allTextContents(), names);
+            for (let i = 0; i < names.length; i++) {
+                const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.save-one').nth(i).click()]);
+                assert.equal(download.suggestedFilename(), names[i]);
+                assert.ok((await fs.readFile(await download.path())).equals(contents[i]), names[i]);
+            }
+            const all = await saveDownload(page);
+            assert.equal(all.name, 'Studio assets.zip');
+            assert.ok(contents.every(content => all.bytes.includes(content)));
             assert.match(await page.textContent('#result-burn-status'), /^The relay reports that it deleted this transfer/);
         });
     },
@@ -214,9 +245,11 @@ const tests = {
 let failed = 0;
 try {
     await startServer();
-    browser = await chromium.launch(process.env.EMBER_CHROME
-        ? { executablePath: process.env.EMBER_CHROME }
-        : { channel: 'chrome' });
+    browser = await chromium.launch({
+        ...(process.env.EMBER_CHROME ? { executablePath: process.env.EMBER_CHROME } : { channel: 'chrome' }),
+        // Without a UTF-8 locale, Chrome on Linux cannot save names such as "नमस्ते.txt".
+        env: { ...process.env, LC_ALL: process.platform === 'linux' ? 'C.UTF-8' : process.env.LC_ALL },
+    });
     for (const [name, test] of Object.entries(tests)) {
         try {
             await test();

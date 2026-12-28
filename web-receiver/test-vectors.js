@@ -13,6 +13,8 @@ import {
     bytesToHex
 } from './crypto.js';
 
+import { crc32, planBundle, readBundle } from './bundle.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -131,6 +133,44 @@ async function main() {
             console.error(`  [FAIL] Negative: ${negCase.name}: ${e.message}`);
             failed++;
         }
+    }
+
+    // 4. Several files in one drop
+    try {
+        const vector = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../testvectors/bundle-v1.json'), 'utf8'));
+        const { metadata, content } = decryptDrop(deriveContentKey(hexToBytes(vector.K_hex)), hexToBytes(vector.ciphertext_hex));
+        const equal = (a, b, what) => {
+            if (a !== b) throw new Error(`${what} differs`);
+        };
+        equal(metadata.bundle, 1, 'bundle version');
+        equal(metadata.name, `${vector.title}.zip`, 'title');
+        equal(bytesToHex(content), vector.content_hex, 'content');
+        const files = readBundle(content);
+        equal(files.length, vector.files.length, 'number of files');
+        files.forEach((file, i) => {
+            equal(file.name, vector.files[i].name, 'name');
+            equal(bytesToHex(file.bytes), vector.files[i].content_hex, file.name);
+        });
+        const plan = planBundle(files.map(({ name, bytes }) => ({ name, size: bytes.length, crc32: crc32(bytes) })));
+        const written = plan.headers.map((header, i) => bytesToHex(header) + vector.files[i].content_hex).join('') + bytesToHex(plan.trailer);
+        equal(written, vector.content_hex, 'written bundle');
+        const refused = vector.refused_content_hex.map(hexToBytes);
+        // Any changed byte outside the files is refused, and inside a file the checksum notices.
+        for (let i = 0; i < content.length; i++) refused.push(content.map((byte, at) => (at === i ? byte ^ 1 : byte)));
+        for (const bad of refused) {
+            let accepted = true;
+            try {
+                readBundle(bad);
+            } catch {
+                accepted = false;
+            }
+            if (accepted) throw new Error('a damaged bundle was accepted');
+        }
+        console.log(`  [OK] Bundle: ${files.length} files, ${refused.length} damaged versions refused`);
+        passed++;
+    } catch (e) {
+        console.error(`  [FAIL] Bundle: ${e.message}`);
+        failed++;
     }
 
     console.log(`\nResults: ${passed} passed, ${failed} failed.`);

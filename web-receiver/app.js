@@ -8,13 +8,18 @@ import {
     deriveContentKey,
     decryptDrop
 } from './crypto.js';
-import { drawFolder, drawIcons } from './ui.js';
+import { BUNDLE_VERSION, readBundle, safeName } from './bundle.js';
+import { drawFolder, drawIcons, icon } from './ui.js';
 
 let parsedLinkData = null;
 let remoteBlobMetadata = null;
 // Claim held for a burn drop: { blobId, token }. Kept across retries, because the
 // relay rejects a second claim and deletes the drop if this one never finishes.
 let heldClaim = null;
+// Encrypted parts of the transfer being opened: { blobId, parts }.
+let download = null;
+// What "Try again" does.
+let retry = () => openFromAddress();
 
 const byId = id => document.getElementById(id);
 
@@ -51,6 +56,7 @@ const el = {
     textPreviewContainer: byId('text-preview-container'),
     textPreview: byId('text-preview'),
     fileSummary: byId('file-summary'),
+    fileList: byId('file-list'),
     resFilename: byId('res-filename'),
     resMeta: byId('res-meta'),
     btnCopyText: byId('btn-copy-text'),
@@ -214,7 +220,29 @@ async function handleDownloadAndDecrypt() {
     } else {
         masterKey = parsedLinkData.masterKey;
     }
+    await receive(masterKey);
+}
 
+/** Gets one part, and asks again when the connection fails for a moment. */
+async function fetchPart(blobId, partNum, claimToken) {
+    const headers = claimToken ? { 'X-Claim': claimToken } : {};
+    for (let attempt = 1; ; attempt++) {
+        let status = 0;
+        try {
+            const response = await fetch(`/v1/blobs/${blobId}/parts/${partNum}`, { headers });
+            if (response.ok) return new Uint8Array(await response.arrayBuffer());
+            status = response.status;
+        } catch {
+            // No answer. Asking again is safe: reading a part changes nothing.
+        }
+        const mayPass = status === 0 || status === 429 || status >= 500;
+        if (!mayPass || attempt === 4) throw Object.assign(new Error('Part failed'), { status });
+        await new Promise(r => setTimeout(r, 300 * 2 ** attempt));
+    }
+}
+
+async function receive(masterKey) {
+    retry = openFromAddress;
     setLead('Opening');
     showProgress('Downloading', 0);
     switchView('progress');
@@ -246,32 +274,28 @@ async function handleDownloadAndDecrypt() {
         }
     }
 
-    // Download parts sequentially
+    // Parts that have arrived are kept, so trying again goes on where it stopped.
+    if (download?.blobId !== blobId) download = { blobId, parts: [] };
     const totalParts = remoteBlobMetadata.parts;
-    const partHeaders = claimToken ? { 'X-Claim': claimToken } : {};
-    const downloadedParts = [];
-    let totalDownloadedBytes = 0;
-
-    for (let partNum = 0; partNum < totalParts; partNum++) {
+    while (download.parts.length < totalParts) {
+        const partNum = download.parts.length;
         showProgress('Downloading', Math.round((partNum / totalParts) * 80));
-
         try {
-            const partRes = await fetch(`/v1/blobs/${blobId}/parts/${partNum}`, {
-                headers: partHeaders
-            });
-            if (!partRes.ok) {
-                throw new Error(`HTTP ${partRes.status}`);
+            download.parts.push(await fetchPart(blobId, partNum, claimToken));
+        } catch (error) {
+            if (error.status === 404 || error.status === 410) {
+                showGone();
+                return;
             }
-            const partBytes = new Uint8Array(await partRes.arrayBuffer());
-            downloadedParts.push(partBytes);
-            totalDownloadedBytes += partBytes.length;
-        } catch {
             showError('The download stopped', claimToken
                 ? 'Keep this page open and try again within 10 minutes. After that the relay deletes the transfer.'
                 : 'Check your connection, then try again.');
+            retry = () => receive(masterKey);
             return;
         }
     }
+    const downloadedParts = download.parts;
+    const totalDownloadedBytes = downloadedParts.reduce((sum, part) => sum + part.length, 0);
 
     showProgress('Decrypting', 85);
     await new Promise(r => setTimeout(r, 10));
@@ -284,6 +308,7 @@ async function handleDownloadAndDecrypt() {
         offset += part.length;
     }
 
+    download = null;
     let decrypted;
     try {
         const contentKey = deriveContentKey(masterKey);
@@ -314,6 +339,38 @@ async function handleDownloadAndDecrypt() {
     showResult(decrypted, { burn: Boolean(claimToken), burnConfirmed });
 }
 
+/** The files of a bundle, or null when the content has to be offered as one ordinary file. */
+function bundledFiles(meta, content) {
+    if (meta.bundle !== BUNDLE_VERSION) return null;
+    try {
+        return readBundle(content);
+    } catch {
+        return null;
+    }
+}
+
+function fileRow({ name, bytes }) {
+    const shown = safeName(name);
+    const row = document.createElement('li');
+    const words = document.createElement('div');
+    const title = document.createElement('p');
+    title.className = 'file-name';
+    title.textContent = shown;
+    const size = document.createElement('p');
+    size.className = 'fact small';
+    size.textContent = formatBytes(bytes.length);
+    words.append(title, size);
+    const save = document.createElement('a');
+    save.className = 'save-one';
+    // The type is left out on purpose: a file is saved here, never opened in this page.
+    save.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    save.download = shown;
+    save.setAttribute('aria-label', `Save ${shown}`);
+    save.append(icon('receive'), 'Save');
+    row.append(words, save);
+    return row;
+}
+
 function showResult({ metadata: meta, content }, { burn, burnConfirmed }) {
     let text = null;
     if (meta.kind === 'text') {
@@ -324,11 +381,12 @@ function showResult({ metadata: meta, content }, { burn, burnConfirmed }) {
         }
     }
     const isText = text !== null;
-    const filename = meta.name || (meta.kind === 'text' ? 'message.txt' : 'download.bin');
+    const files = isText ? null : bundledFiles(meta, content);
+    const filename = meta.kind === 'text' ? 'message.txt' : safeName(meta.name);
 
-    el.btnSave.href = URL.createObjectURL(new Blob([content], { type: meta.mime || 'application/octet-stream' }));
+    el.btnSave.href = URL.createObjectURL(new Blob([content], { type: 'application/octet-stream' }));
     el.btnSave.download = filename;
-    el.btnSave.querySelector('span').textContent = isText ? 'Save as a text file' : 'Save file';
+    el.btnSave.querySelector('span').textContent = isText ? 'Save as a text file' : files ? 'Save all as one .zip' : 'Save file';
     el.btnSave.classList.toggle('btn-primary', !isText);
     el.btnSave.classList.toggle('btn-outline', isText);
     el.resFilename.textContent = filename;
@@ -336,7 +394,9 @@ function showResult({ metadata: meta, content }, { burn, burnConfirmed }) {
     el.textPreview.value = text ?? '';
     setHidden(el.btnCopyText, !isText);
     setHidden(el.textPreviewContainer, !isText);
-    setHidden(el.fileSummary, isText);
+    setHidden(el.fileSummary, isText || Boolean(files));
+    setHidden(el.fileList, !files);
+    el.fileList.replaceChildren(...(files ?? []).map(fileRow));
 
     if (!burn) {
         el.resultBurnStatus.textContent = 'Anyone with the link can open this until it expires.';
@@ -346,7 +406,11 @@ function showResult({ metadata: meta, content }, { burn, burnConfirmed }) {
         el.resultBurnStatus.textContent = 'The relay did not confirm that it deleted this transfer. It is due for deletion within 10 minutes.';
     }
 
-    setLead(isText ? 'Your message' : 'Your file', { files: isText ? null : [{ id: 'received', name: filename }] });
+    const inFolder = files?.map((file, i) => ({ id: `received-${i}`, name: file.name })) ?? [{ id: 'received', name: filename }];
+    setLead(isText ? 'Your message' : files ? filename.replace(/\.zip$/, '') : 'Your file', {
+        note: files ? `${files.length} ${files.length === 1 ? 'file' : 'files'}, ${formatBytes(files.reduce((sum, file) => sum + file.bytes.length, 0))}` : '',
+        files: isText ? null : inFolder,
+    });
     switchView('result');
     if (isText) {
         el.textPreview.style.height = 'auto';
@@ -368,7 +432,7 @@ el.formOpen.addEventListener('submit', e => {
     handleDownloadAndDecrypt();
 });
 
-el.btnRetry.addEventListener('click', openFromAddress);
+el.btnRetry.addEventListener('click', () => retry());
 
 el.formLink.addEventListener('submit', e => {
     e.preventDefault();

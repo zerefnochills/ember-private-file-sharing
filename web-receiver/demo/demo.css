@@ -7,12 +7,6 @@ h1:focus { outline: 0; }
 .facts > div { display: grid; grid-template-columns: 6.5rem 1fr; gap: 1rem; padding: 0.9375rem 0; border-bottom: 1px solid var(--hairline); }
 .facts dt { color: var(--ink-soft); font: 500 0.875rem/1.75 var(--sans); }
 
-.files { border-top: 1.4px solid var(--rule); list-style: none; }
-.files li { display: grid; grid-template-columns: 3.75rem 1fr auto; align-items: center; gap: 1rem; padding: 0.625rem 0; border-bottom: 1px solid var(--hairline); }
-.files img, .files .blank { width: 3.75rem; height: 3.75rem; border: 1px solid var(--hairline); background: #f8f7f4; object-fit: cover; }
-.files .blank { background: repeating-linear-gradient(#2a2927 0 1px, #0000 1px 6px) 50% 70% / 70% 60% no-repeat #f8f7f4; }
-.files button { display: flex; align-items: center; gap: 0.625rem; min-height: 3rem; border: 0; background: none; color: var(--ink); font: 500 1rem/1.3 var(--sans); cursor: pointer; }
-
 .option { padding-bottom: 1.125rem; border-bottom: 1.4px solid var(--rule); }
 .option-head { display: flex; justify-content: space-between; }
 .limit { color: var(--accent-text); font: 700 1.25rem/1.25 var(--sans); }
