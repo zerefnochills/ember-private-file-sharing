@@ -1706,7 +1706,7 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     );
     assert_eq!(
         res_js.headers().get("cache-control").unwrap(),
-        "public, max-age=31536000, immutable"
+        "public, max-age=3600"
     );
     let bytes_js = response_bytes(res_js).await;
     assert!(!bytes_js.is_empty());

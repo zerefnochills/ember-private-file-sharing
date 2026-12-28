@@ -113,7 +113,8 @@ async fn serve_drop_page(AxumPath(_id): AxumPath<String>) -> Response {
 }
 
 /// Every build of the page has its own asset address. A page can therefore never run with the
-/// script of another build, and browsers may keep the files for good.
+/// script of another build. Browsers keep the files for an hour and not longer: a damaged copy
+/// fails its integrity check, and reloading does not replace it while it is still fresh.
 fn asset(
     version: &str,
     content_type: &'static str,
@@ -131,7 +132,7 @@ fn asset(
     );
     headers.insert(
         CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=31536000, immutable"),
+        HeaderValue::from_static("public, max-age=3600"),
     );
     Ok(resp)
 }

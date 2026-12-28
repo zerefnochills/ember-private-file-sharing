@@ -34,6 +34,7 @@ import com.ember.mobile.ui.EmberTheme
 import com.ember.mobile.ui.EmberType
 import com.ember.mobile.ui.ExpiryRuler
 import com.ember.mobile.ui.Fact
+import com.ember.mobile.ui.FactRow
 import com.ember.mobile.ui.FolderItem
 import com.ember.mobile.ui.HomeBar
 import com.ember.mobile.ui.ItemRow
@@ -124,12 +125,8 @@ fun RequestSetupScreen(
 }
 
 @Composable
-private fun RequestTerm(label: Int, value: Int) {
-    Row(Modifier.padding(vertical = 16.dp)) {
-        Text(stringResource(label), Modifier.weight(0.32f).padding(top = 3.dp), color = EmberTheme.colors.inkSoft, style = EmberType.label)
-        Text(stringResource(value), Modifier.weight(0.68f), style = EmberType.body)
-    }
-}
+private fun RequestTerm(label: Int, value: Int) =
+    FactRow(stringResource(label), stringResource(value), 0.32f, Modifier.padding(vertical = 16.dp), EmberTheme.colors.inkSoft)
 
 /** The screen that is held up to someone. Everything else is out of the way. */
 @Composable

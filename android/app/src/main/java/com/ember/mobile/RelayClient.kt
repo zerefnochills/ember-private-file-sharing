@@ -162,7 +162,7 @@ class RelayClient internal constructor(
             // Never guess at a state this version does not know.
             else -> DropState.NotChecked
         }
-        return DropReceipt(state, json.optLong("ended_at").takeIf { it > 0 })
+        return DropReceipt(state, json.optLong("ended_at").takeIf { it > 0 }, openingStarted = json.optBoolean("opening_started"))
     }
 
     /** Creates one of a thread's three capability mailboxes. Call from an IO worker. */
@@ -381,7 +381,9 @@ class RelayClient internal constructor(
                 connection.outputStream.use { it.write(body) }
             }
             val status = connection.responseCode
-            if (status !in 200..299) throw RelayHttpException(status)
+            if (status !in 200..299) {
+                throw RelayHttpException(status, connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 })
+            }
             return connection.inputStream.use { input ->
                 val output = ByteArrayOutputStream(minOf(responseLimit, connection.contentLength.takeIf { it > 0 } ?: 8192))
                 val buffer = ByteArray(16 * 1024)
@@ -430,7 +432,8 @@ class RelayClient internal constructor(
     }
 }
 
-class RelayHttpException(val status: Int) : IOException("Relay request failed with HTTP $status")
+/** [retryAfterSeconds] is how long the relay asks to wait, when it is busy. */
+class RelayHttpException(val status: Int, val retryAfterSeconds: Long? = null) : IOException("Relay request failed with HTTP $status")
 
 class RelayProtocolException(message: String, cause: Throwable? = null) : IOException(message, cause)
 

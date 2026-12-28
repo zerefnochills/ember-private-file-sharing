@@ -498,6 +498,22 @@ fun TextAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
     }
 }
 
+/** A label and what is known about it. With large text the label stands above, or it would break inside a word. */
+@Composable
+fun FactRow(label: String, value: String, labelShare: Float, modifier: Modifier = Modifier, labelColor: Color = Color.Unspecified) {
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
+            Text(label, color = labelColor, style = EmberType.label)
+            Text(value, style = EmberType.body)
+        }
+        return
+    }
+    Row(modifier.semantics(mergeDescendants = true) {}) {
+        Text(label, Modifier.weight(labelShare).padding(top = 2.dp), color = labelColor, style = EmberType.label)
+        Text(value, Modifier.weight(1f - labelShare), style = EmberType.body)
+    }
+}
+
 /** Two quiet actions side by side, or below each other when large text leaves no room. */
 @Composable
 fun QuietPair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier) {

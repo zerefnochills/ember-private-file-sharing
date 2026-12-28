@@ -134,13 +134,14 @@ const tests = {
             assert.equal(await page.isVisible('#slow'), true);
             assert.equal(await page.evaluate(() => window.ran), undefined, 'the changed script did not run');
 
-            await page.unrouteAll();
+            const intact = await (await browser.newContext()).newPage();
             const cached = [];
-            page.on('response', res => { if (res.url().includes('/assets/')) cached.push(res.headers()['cache-control']); });
-            await page.reload();
-            await visible(page, 'view-input');
-            assert.equal(await page.locator('#slow').count(), 0);
-            assert.ok(cached.length >= 2 && cached.every(value => value.includes('immutable')));
+            intact.on('response', res => { if (res.url().includes('/assets/')) cached.push(res.headers()['cache-control']); });
+            await intact.goto(relay);
+            await visible(intact, 'view-input');
+            assert.equal(await intact.locator('#slow').count(), 0);
+            await intact.context().close();
+            assert.ok(cached.length >= 2 && cached.every(value => value === 'public, max-age=3600'));
         } finally {
             await context.close();
         }

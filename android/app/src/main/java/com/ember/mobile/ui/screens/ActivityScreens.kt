@@ -29,6 +29,7 @@ import com.ember.mobile.ui.EmberIcon
 import com.ember.mobile.ui.EmberIcons
 import com.ember.mobile.ui.EmberTheme
 import com.ember.mobile.ui.EmberType
+import com.ember.mobile.ui.FactRow
 import com.ember.mobile.ui.Fact
 import com.ember.mobile.ui.HomeBar
 import com.ember.mobile.ui.ItemRow
@@ -63,7 +64,12 @@ data class UiTransfer(
     val confirmed: Boolean = true,
     /** Clock time of the relay's last answer, or null when it has not answered yet. */
     val checkedAt: String? = null,
-)
+    /** It ended after someone had begun to open it, so they may have part or all of it. */
+    val openingStarted: Boolean = false,
+) {
+    /** Only while the transfer lasts. Afterwards the list shows a plain sheet. */
+    val picture: ImageBitmap? get() = preview.takeUnless { state.isOver }
+}
 
 @Composable
 fun TransferRow(transfer: UiTransfer, onClick: () -> Unit) {
@@ -73,7 +79,7 @@ fun TransferRow(transfer: UiTransfer, onClick: () -> Unit) {
         if (over) null else transfer.facts,
         note = if (over) stringResource(shortState(transfer.state)) else null,
         onClick = onClick,
-        leading = { Thumb(transfer.name, transfer.preview) },
+        leading = { Thumb(transfer.name, transfer.picture) },
     ) {
         if (transfer.received) EmberIcon(EmberIcons.Receive, stringResource(R.string.received), size = 18.dp, tint = EmberTheme.colors.inkSoft)
         if (!over && transfer.left != null) {
@@ -184,7 +190,13 @@ fun ReceiptScreen(
             )
         }
         if (state == DropState.Opened) Note(stringResource(R.string.receipt_report_limits), Modifier.padding(top = 32.dp), EmberTheme.colors.ink)
-        Note(stringResource(R.string.receipt_copies), Modifier.padding(top = if (!state.isOver || !transfer.confirmed || state == DropState.Opened) 8.dp else 32.dp))
+        val copies = when {
+            state == DropState.Opened -> R.string.receipt_no_longer
+            state.isOver -> R.string.receipt_copies
+            transfer.opensOnce -> R.string.receipt_cancel_until
+            else -> R.string.receipt_cancel_until_many
+        }
+        Note(stringResource(copies), Modifier.padding(top = if (!state.isOver || !transfer.confirmed || state == DropState.Opened) 8.dp else 32.dp))
     }
 }
 
@@ -208,6 +220,7 @@ private fun ReceiptFacts(transfer: UiTransfer) {
         state == DropState.Opened -> stringResource(R.string.fact_open_confirmed) + at
         state == DropState.Opening -> stringResource(R.string.fact_open_started)
         state == DropState.OpeningLapsed -> stringResource(R.string.fact_open_unfinished)
+        transfer.openingStarted -> stringResource(R.string.fact_open_cut_short)
         !transfer.opensOnce -> stringResource(R.string.fact_open_unknowable)
         else -> stringResource(R.string.fact_open_none)
     }
@@ -229,9 +242,4 @@ private fun ReceiptFacts(transfer: UiTransfer) {
 }
 
 @Composable
-private fun ReceiptFact(label: Int, value: String) {
-    Row(Modifier.padding(vertical = 13.dp)) {
-        Text(stringResource(label), Modifier.weight(0.36f).padding(top = 2.dp), style = EmberType.label)
-        Text(value, Modifier.weight(0.64f), style = EmberType.body)
-    }
-}
+private fun ReceiptFact(label: Int, value: String) = FactRow(stringResource(label), value, 0.36f, Modifier.padding(vertical = 13.dp))

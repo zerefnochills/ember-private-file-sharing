@@ -182,8 +182,15 @@
     <string name="fact_copy_deleted">Relay reports it deleted</string>
     <string name="fact_limit_until">%1$s</string>
     <string name="receipt_report_limits">The report came through the relay. It does not prove who opened this, or that anyone read it.</string>
+    <string name="take_back_late_opened">Too late to cancel. An opening had already been reported.</string>
+    <string name="take_back_late_deleted">Too late to cancel. The relay had already deleted it.</string>
+    <string name="ask_take_back_note_opening">Someone has started opening this. Cancelling stops what they have not downloaded yet. They may already have part or all of it.</string>
+    <string name="fact_open_cut_short">Someone had started. They may have part or all of it.</string>
+    <string name="receipt_cancel_until">You can cancel until an opening is reported or the time runs out. Cancelling cannot remove a copy they saved.</string>
+    <string name="receipt_cancel_until_many">You can cancel until the time runs out. Cancelling cannot remove a copy they saved.</string>
+    <string name="receipt_no_longer">It can no longer be cancelled. A copy they saved stays with them.</string>
     <string name="receipt_copies">Deletion covers the relay. They may have saved a copy.</string>
-    <string name="take_back_late">Too late to cancel. The receipt says what happened.</string>
+    <string name="take_back_late">Too late to cancel. The relay no longer had it.</string>
     <string name="check_failed">The relay did not answer for every transfer. Try again in a moment.</string>
     <string name="ask_open_title">Open it now?</string>
     <string name="ask_open_note">It opens once. If the download fails after this, the relay may still delete it.</string>
@@ -251,7 +258,7 @@
     <string name="progress_finish_download">Finishing…</string>
     <string name="error_missing_drop">This transfer is gone. It was opened, cancelled, or its time ran out. If you were meant to be the only one, tell the sender.</string>
     <string name="error_already_claimed">Someone else is already opening this transfer, and it opens once.</string>
-    <string name="error_rate_limited">Too many requests to the relay. Wait a minute, then try again.</string>
+    <string name="error_rate_limited">Many transfers are starting from this network right now. Everyone on the same Wi-Fi or mobile network counts together. Wait a moment, then try again.</string>
     <string name="error_http">The relay answered with error %1$d. Try again in a moment.</string>
     <string name="error_integrity">This transfer was damaged or changed on the way, so nothing was opened. Ask the sender for a new link.</string>
     <string name="error_generic">That did not work. Check your connection, the link and the passphrase, then try again.</string>
@@ -358,5 +365,9 @@
     <plurals name="not_all_saved">
         <item quantity="one">%1$d of %2$d files was not saved. It is still here, so you can try again.</item>
         <item quantity="other">%1$d of %2$d files were not saved. They are still here, so you can try again.</item>
+    </plurals>
+    <plurals name="error_rate_limited_minutes">
+        <item quantity="one">Many transfers are starting from this network right now. Everyone on the same Wi-Fi or mobile network counts together. Try again in %1$d minute.</item>
+        <item quantity="other">Many transfers are starting from this network right now. Everyone on the same Wi-Fi or mobile network counts together. Try again in %1$d minutes.</item>
     </plurals>
 </resources>

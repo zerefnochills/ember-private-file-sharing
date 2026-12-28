@@ -257,7 +257,11 @@ private fun Dialogs(dialog: Dialog?, app: EmberController, dismiss: () -> Unit, 
         Dialog.OpenOnce -> Ask(R.string.ask_open_title, R.string.ask_open_note, R.string.action_open, dismiss, app::openFound)
         Dialog.LeaveFile -> Ask(R.string.ask_leave_title, R.string.ask_leave_note, R.string.action_leave, dismiss, app::back)
         Dialog.Block -> Ask(R.string.ask_block_title, R.string.ask_block_note, R.string.action_block, dismiss) { app.setBlocked(true) }
-        is Dialog.TakeBack -> Ask(R.string.ask_take_back_title, R.string.ask_take_back_note, R.string.action_take_back, dismiss) { app.takeBack(dialog.id) }
+        is Dialog.TakeBack -> Ask(
+            R.string.ask_take_back_title,
+            if (app.transfers().any { it.id == dialog.id && it.state == DropState.Opening }) R.string.ask_take_back_note_opening else R.string.ask_take_back_note,
+            R.string.action_take_back, dismiss,
+        ) { app.takeBack(dialog.id) }
         Dialog.Report -> app.linkInfo?.let { info ->
             ReportFlow(
                 host = info.host, targetId = info.blobId, isThread = false, text = app.receivedText.orEmpty(),

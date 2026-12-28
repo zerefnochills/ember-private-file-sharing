@@ -16,7 +16,7 @@
 - `server/src/ending.rs` is the only place where a drop ends. It needs `claim_lock`. The first reason is written before the content is deleted, and is never replaced.
 - The deletion record gains one field, `opening_started`. A receipt shows it, to the sender only, when a drop was cancelled, removed or expired after someone had claimed it. Reason: the sender must learn that the recipient may have part or all of it.
 - Limits refill continuously, are separate for uploads, mailboxes, reports and admin attempts, and are charged by size for uploads: 1 to 5 units, 300 units in 15 minutes. An address can still start at most 60 full-size uploads at once, as before, and 300 small ones. Only valid upload requests are charged.
-- Page assets live under `/assets/<version>/`, where the version is made from their content. Other versions answer 404. The page carries integrity values.
+- Page assets live under `/assets/<version>/`, where the version is made from their content. Other versions answer 404. The page carries integrity values. Browsers keep the files for one hour, as before. A longer time was tried and dropped: a damaged copy would then survive reloading the page.
 
 ## Consequences
 

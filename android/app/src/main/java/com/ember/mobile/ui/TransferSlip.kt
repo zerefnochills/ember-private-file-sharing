@@ -79,7 +79,7 @@ fun TransferSlip(transfer: UiTransfer, onClick: () -> Unit, modifier: Modifier =
                 rotationZ = -pull * 2.6f
             }.slip(look, stub = true, torn = pull > 0f),
             Alignment.Center,
-        ) { Thumb(transfer.name, transfer.preview, Modifier.alpha(if (faded) 0.42f else 1f), 48.dp) }
+        ) { Thumb(transfer.name, transfer.picture, Modifier.alpha(if (faded) 0.42f else 1f), 48.dp) }
         Row(
             Modifier.weight(1f).fillMaxHeight().graphicsLayer {
                 translationX = pull * 5.dp.toPx()

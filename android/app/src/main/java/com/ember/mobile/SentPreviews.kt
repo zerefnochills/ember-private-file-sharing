@@ -12,7 +12,7 @@ import java.io.File
 
 /**
  * Small pictures for the Activity list. They are in Ember's private storage, are never backed
- * up or sent, and are removed together with the entry they belong to.
+ * up or sent, and are removed as soon as the transfer they belong to has ended.
  */
 internal class SentPreviews(context: Context) {
     private val folder = File(context.noBackupFilesDir, "sent-previews")

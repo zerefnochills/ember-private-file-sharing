@@ -153,6 +153,7 @@ class ScreenshotsTest {
         for ((title, state) in listOf("opened" to DropState.Opened, "lapsed" to DropState.OpeningLapsed, "expired" to DropState.Expired, "revoked" to DropState.Revoked)) {
             draw("receipt-$title") { ReceiptScreen(t.copy(state = state, endedAt = "14:32"), null, false, {}, {}, {}, {}) }
         }
+        draw("receipt-cut-short") { ReceiptScreen(t.copy(state = DropState.Revoked, endedAt = "14:32", openingStarted = true), null, false, {}, {}, {}, {}) }
         draw("settings") { SettingsScreen("relay.example.org", SettingsItem.entries, "Version 0.0.1", null, {}, {}) }
     }
 }

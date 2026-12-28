@@ -129,7 +129,9 @@ class ScreensTest {
             assertEquals("$next", if (next == DropState.Opened) 1 else 0, opened)
             assertEquals("$next", if (next == DropState.Opened) 1 else 0, count(R.string.fact_open_confirmed))
             // Every receipt says that saved copies are not covered.
-            assertEquals("$next", 1, count(R.string.receipt_copies))
+            val said = listOf(R.string.receipt_copies, R.string.receipt_cancel_until, R.string.receipt_no_longer)
+            assertEquals("$next", 1, said.sumOf { count(it) })
+            assertTrue(said.all { "saved" in app.getString(it) })
         }
     }
 

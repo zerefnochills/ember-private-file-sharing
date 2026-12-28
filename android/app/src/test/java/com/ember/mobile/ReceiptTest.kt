@@ -3,13 +3,23 @@ package com.ember.mobile
 import android.app.Application
 import android.app.job.JobScheduler
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.ember.mobile.ui.EmberTheme
 import com.ember.mobile.ui.screens.OpenedScreen
 import com.ember.mobile.ui.screens.ReceiptScreen
@@ -82,35 +92,135 @@ class ReceiptTest {
         assertNull(read.checkedAt)
     }
 
-    @Test
-    fun namesAndPicturesGoTogetherWhenTheirTimeIsOver() {
-        val store = SentDrops(app)
-        store.add(drop("early", now + 100), now)
-        store.add(drop("later", now + 9_000), now)
-        store.previews.add("early", Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888))
-        store.previews.add("later", Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888))
-        store.previews.add("../../escape", Bitmap.createBitmap(9, 6, Bitmap.Config.ARGB_8888))
-        assertEquals(320, store.previews.find("early")!!.width)
-        assertEquals("only expected ids become file names", 2, File(app.noBackupFilesDir, "sent-previews").list()!!.size)
+    private val pictures = File(app.noBackupFilesDir, "sent-previews")
 
+    private fun picture(width: Int = 900, height: Int = 600) = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+
+    @Test
+    fun aPictureGoesAsSoonAsItsTransferEndsAndTheNameAnHourLater() {
+        val endings = listOf(
+            DropState.Opened, DropState.OpeningLapsed, DropState.Expired, DropState.Revoked, DropState.Removed, DropState.GoneUnexplained,
+        )
+        for (ending in endings) {
+            clear()
+            val store = SentDrops(app)
+            store.add(drop("ends", now + 5_000), now)
+            store.add(drop("stays", now + 9_000), now)
+            listOf("ends", "stays").forEach { store.previews.add(it, picture()) }
+            store.update(mapOf("ends" to DropReceipt(DropState.Opening), "stays" to DropReceipt(DropState.NotChecked)), now)
+            assertNotNull("$ending: still being opened", store.previews.find("ends"))
+
+            store.update(mapOf("ends" to DropReceipt(ending, now)), now)
+            assertNull("$ending", store.previews.find("ends"))
+            assertNotNull(store.previews.find("stays"))
+            assertEquals("the receipt keeps its name", "Lease and passport.pdf", store.read(now).first { it.blobId == "ends" }.name)
+        }
+    }
+
+    @Test
+    fun thePhoneRemovesAPictureAtTheTimeLimitWithoutAskingTheRelay() {
+        val store = SentDrops(app)
+        store.add(drop("a", now + 100), now)
+        store.previews.add("a", picture())
+        assertEquals(320, store.previews.find("a")!!.width)
+        store.read(now + 99)
+        assertNotNull(store.previews.find("a"))
+        assertEquals("the entry is still there", 1, store.read(now + 100).size)
+        assertTrue(pictures.list()!!.isEmpty())
         store.read(now + 100 + 3_601)
-        assertNull(store.previews.find("early"))
-        assertNotNull(store.previews.find("later"))
-        assertTrue("Lease" in app.getSharedPreferences("ember_sent_drops", 0).getString("drops", "")!!)
-        store.read(now + 9_000 + 3_601)
         assertTrue(app.getSharedPreferences("ember_sent_drops", 0).all.isEmpty())
-        assertTrue(File(app.noBackupFilesDir, "sent-previews").list()!!.isEmpty())
+    }
+
+    @Test
+    fun aPictureThatArrivesTooLateDoesNotStay() {
+        val store = SentDrops(app)
+        store.add(drop("a", now + 100), now)
+        store.update(mapOf("a" to DropReceipt(DropState.Revoked, now)), now)
+        store.previews.add("a", picture())
+        store.previews.add("../../escape", picture(9, 6))
+        assertEquals("only expected ids become file names", 1, pictures.list()!!.size)
+        store.read(now + 1)
+        assertTrue(pictures.list()!!.isEmpty())
     }
 
     @Test
     fun cleaningUpIsPlannedForWhenTheAppIsClosed() {
         val scheduler = app.getSystemService(JobScheduler::class.java)
+        val wait = { scheduler.allPendingJobs.single().minLatencyMillis / 1_000 }
         val store = SentDrops(app)
         store.add(drop("a", now + 1_000), now)
-        val wait = scheduler.allPendingJobs.single().minLatencyMillis / 1_000
-        assertTrue("$wait", wait in 4_590..4_610)
+        assertTrue("first the picture, at the time limit: ${wait()}", wait() in 990..1_010)
+        store.update(mapOf("a" to DropReceipt(DropState.Opened, now)), now)
+        assertTrue("then the name, an hour after it: ${wait()}", wait() in 4_590..4_610)
         store.remove("a", now)
         assertTrue(scheduler.allPendingJobs.isEmpty())
+    }
+
+    @Test
+    fun cancellingAnOpeningThatHadStartedIsNotShownAsClean() {
+        val store = SentDrops(app)
+        store.add(drop("a", now + 500), now)
+        store.update(mapOf("a" to DropReceipt(DropState.Revoked, now, openingStarted = true)), now)
+        assertTrue("it survives a restart", SentDrops(app).read(now).single().receipt.openingStarted)
+        val lapsed = drop("b", now - 1).copy(receipt = DropReceipt(DropState.Opening)).receiptAt(now)
+        assertTrue(lapsed.openingStarted && !lapsed.confirmed)
+    }
+
+    @Test
+    fun theReceiptSaysUntilWhenCancellingWorksAndWhatItCannotDo() {
+        var shown by mutableStateOf(UiTransfer("a", "Notes", "1 file", DropState.Waiting, true, until = "18:00"))
+        compose.setContent { EmberTheme { ReceiptScreen(shown, null, false, {}, {}, {}, {}) } }
+        fun has(id: Int): Boolean {
+            compose.waitForIdle()
+            return compose.onAllNodes(hasText(app.getString(id), substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(has(R.string.receipt_cancel_until) && has(R.string.action_take_back))
+        shown = shown.copy(opensOnce = false)
+        assertTrue(has(R.string.receipt_cancel_until_many))
+        shown = shown.copy(opensOnce = true, state = DropState.Opened, endedAt = "14:32")
+        assertTrue(has(R.string.receipt_no_longer) && !has(R.string.action_take_back))
+        shown = shown.copy(state = DropState.Revoked, openingStarted = true)
+        assertTrue(has(R.string.fact_open_cut_short) && !has(R.string.fact_open_none))
+        shown = shown.copy(openingStarted = false)
+        assertTrue(has(R.string.fact_open_none) && has(R.string.receipt_copies))
+    }
+
+    @Test
+    fun largeTextNeverBreaksALabelInsideAWord() {
+        var scale by mutableStateOf(1f)
+        val labels = listOf(R.string.fact_opening, R.string.fact_copy, R.string.fact_limit)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f, scale)) {
+                EmberTheme {
+                    Box(Modifier.width(320.dp)) {
+                        ReceiptScreen(UiTransfer("a", "Notes", "1 file", DropState.Revoked, true, endedAt = "14:32", until = "18:00"), null, false, {}, {}, {}, {})
+                    }
+                }
+            }
+        }
+        for (next in listOf(1f, 1.3f, 1.5f, 1.8f, 2f)) {
+            scale = next
+            compose.waitForIdle()
+            for (label in labels) {
+                val text = app.getString(label)
+                val found = mutableListOf<TextLayoutResult>()
+                compose.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
+                    node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(found)
+                }
+                val layout = found.first { it.layoutInput.text.text == text }
+                for (line in 0 until layout.lineCount - 1) {
+                    assertEquals("\"$text\" at $next", ' ', text[layout.getLineEnd(line) - 1])
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aBusySharedNetworkIsExplainedWithTheRelaysOwnWaitingTime() {
+        fun said(seconds: Long?) = transferErrorMessage(app.resources, RelayHttpException(429, seconds))
+        assertEquals(app.getString(R.string.error_rate_limited), said(3))
+        assertEquals(app.getString(R.string.error_rate_limited), said(null))
+        assertTrue("7 minutes" in said(400))
     }
 
     @Test

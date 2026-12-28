@@ -28,7 +28,11 @@ internal fun transferErrorMessage(resources: android.content.res.Resources, erro
     is RelayHttpException -> when (error.status) {
         404, 410 -> resources.getString(R.string.error_missing_drop)
         409 -> resources.getString(R.string.error_already_claimed)
-        429 -> resources.getString(R.string.error_rate_limited)
+        429 -> {
+            val minutes = ((error.retryAfterSeconds ?: 0) + 59) / 60
+            if (minutes <= 1) resources.getString(R.string.error_rate_limited)
+            else resources.getQuantityString(R.plurals.error_rate_limited_minutes, minutes.toInt(), minutes.toInt())
+        }
         else -> resources.getString(R.string.error_http, error.status)
     }
     is RelayProtocolException -> resources.getString(R.string.error_integrity)

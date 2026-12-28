@@ -381,7 +381,8 @@ class EmberController(
                 if (mayPass(error) && !cancelled) {
                     uploadKey = key
                     uploadStopped = true
-                    notice = Notice(resources.getString(R.string.upload_stopped), Notice.Kind.Error)
+                    val busy = error is RelayHttpException && error.status == 429
+                    notice = Notice(if (busy) transferErrorMessage(resources, error) else resources.getString(R.string.upload_stopped), Notice.Kind.Error)
                     true
                 } else {
                     dropUpload()
@@ -499,7 +500,12 @@ class EmberController(
         val drop = sent.firstOrNull { it.blobId == id } ?: return
         run(R.string.busy_working, { SentDrops.takeBack(drop, clock(), relayFor(drop.host)) }) { receipt ->
             sent = store.update(mapOf(id to receipt), clock())
-            if (receipt.state != DropState.Revoked) fail(R.string.take_back_late)
+            when (receipt.state) {
+                DropState.Revoked -> Unit
+                DropState.Opened -> fail(R.string.take_back_late_opened)
+                DropState.Expired, DropState.OpeningLapsed, DropState.Removed -> fail(R.string.take_back_late_deleted)
+                else -> fail(R.string.take_back_late)
+            }
         }
     }
 
@@ -521,7 +527,13 @@ class EmberController(
             fractionLeft = if (drop.limitSeconds > 0) (drop.expiresAt - now) / drop.limitSeconds.toFloat() else 1f,
             endedAt = receipt.endedAt?.let(::timeOfDay),
             until = timeOfDay(drop.expiresAt),
-            preview = previews.getOrPut(drop.blobId) { store.previews.find(drop.blobId)?.asImageBitmap() },
+            preview = if (receipt.state.isOver) {
+                previews.remove(drop.blobId)
+                null
+            } else {
+                previews.getOrPut(drop.blobId) { store.previews.find(drop.blobId)?.asImageBitmap() }
+            },
+            openingStarted = receipt.openingStarted,
             confirmed = receipt.confirmed,
             checkedAt = drop.checkedAt?.let(::timeOfDay),
         )

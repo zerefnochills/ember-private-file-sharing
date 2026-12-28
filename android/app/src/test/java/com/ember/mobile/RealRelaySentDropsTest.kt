@@ -88,6 +88,18 @@ class RealRelaySentDropsTest {
     }
 
     @Test
+    fun cancellingDuringAnOpeningIsAdmitted() {
+        assumeTrue(host != null)
+        val (link, drop) = send(once = true)
+        FileDropTransfer.prepareReceive(link, null) { client() }.use { it.relay.claimBlob(it.blobId) }
+        val told = SentDrops.takeBack(drop, 1, client())
+        assertEquals(DropState.Revoked, told.state)
+        assertTrue(told.openingStarted)
+        val (_, untouched) = send(once = true)
+        assertTrue(!SentDrops.takeBack(untouched, 1, client()).openingStarted)
+    }
+
+    @Test
     fun aStrangerWithTheIdLearnsNothing() {
         assumeTrue(host != null)
         val (_, drop) = send(once = false)
