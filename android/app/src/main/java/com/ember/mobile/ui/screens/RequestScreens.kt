@@ -3,6 +3,7 @@ package com.ember.mobile.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +53,7 @@ import com.ember.mobile.ui.Page
 import com.ember.mobile.ui.Progress
 import com.ember.mobile.ui.QuietAction
 import com.ember.mobile.ui.Rule
+import com.ember.mobile.ui.roomForText
 import com.ember.mobile.ui.Thumb
 import com.ember.mobile.ui.Ticket
 import com.ember.mobile.ui.TransferFolder
@@ -156,6 +158,9 @@ fun RequestOpenScreen(
     val colors = EmberTheme.colors
     val ready = senders.count { it.state == SenderState.Ready }
     val arrived = senders.count { it.state == SenderState.Arrived }
+    // On a small screen, or with large text, the address and the code go before everything else.
+    val short = roomForText() < 640
+    val close = @Composable { BlockButton(stringResource(R.string.action_close_request), onCloseRequest, style = ButtonStyle.SignalOutline) }
     Page(
         bar = { CloseBar(onLeave) },
         signal = true,
@@ -166,24 +171,36 @@ fun RequestOpenScreen(
             } else if (arrived > 0) {
                 BlockButton(stringResource(R.string.action_open_received), onFolder, style = ButtonStyle.SignalInk, icon = EmberIcons.Folder)
             }
-            BlockButton(stringResource(R.string.action_close_request), onCloseRequest, style = ButtonStyle.SignalOutline)
+            if (!short) close()
         },
     ) {
-        Display(stringResource(R.string.request_open_title), Modifier.padding(bottom = 22.dp))
+        if (short) {
+            Text(stringResource(R.string.request_open_title), Modifier.padding(bottom = 14.dp).semantics { heading() }, style = EmberType.title)
+        } else {
+            Display(stringResource(R.string.request_open_title), Modifier.padding(bottom = 22.dp))
+        }
+        val facts = @Composable { TicketStub(label, stringResource(R.string.request_until, until), EmberIcons.Receive) }
+        val compared = @Composable {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Above the code, where nothing on a small screen can hide it, and in one piece.
+                Text(stringResource(R.string.request_address), style = EmberType.label)
+                BasicText(
+                    address, Modifier.padding(top = 1.dp), EmberType.title.copy(color = colors.ticketInk),
+                    maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(12.sp, EmberType.title.fontSize),
+                )
+            }
+        }
+        // With very large text on a small screen, the label would push the address out of view.
+        val addressFirst = roomForText() < 420
         Ticket(
             torn = false,
             modifier = Modifier.padding(horizontal = 10.dp),
-            stub = { TicketStub(label, stringResource(R.string.request_until, until), EmberIcons.Receive) },
+            stub = { if (addressFirst) compared() else facts() },
             body = {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Above the code, where nothing on a small screen can hide it.
-                    Text(stringResource(R.string.request_address), style = EmberType.label)
-                    // In one piece, because people compare it.
-                    BasicText(
-                        address, Modifier.padding(top = 1.dp, bottom = 14.dp), EmberType.title.copy(color = colors.ticketInk),
-                        maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(12.sp, EmberType.title.fontSize),
-                    )
-                    QrCode(code, stringResource(R.string.qr_request), Modifier.fillMaxWidth(0.86f))
+                    if (!addressFirst) compared()
+                    QrCode(code, stringResource(R.string.qr_request), Modifier.padding(top = if (addressFirst) 0.dp else 14.dp).fillMaxWidth(0.86f))
+                    if (addressFirst) Box(Modifier.padding(top = 16.dp)) { facts() }
                 }
             },
         )
@@ -193,6 +210,7 @@ fun RequestOpenScreen(
                 if (waiting > 0) Text(pluralStringResource(R.plurals.senders_waiting, waiting, waiting), Modifier.padding(top = 4.dp), style = EmberType.note)
             }
         }
+        if (short) Box(Modifier.padding(top = 28.dp)) { close() }
     }
 }
 
@@ -253,18 +271,21 @@ fun MatchCodeScreen(
 ) {
     val colors = EmberTheme.colors
     val spoken = code.filter(Char::isDigit).toList().joinToString(" ")
+    val short = roomForText() < 420
     Page(
         notice = notice,
+        // The code has to be read before anyone says yes, so the buttons come after it.
+        actionsFollow = short,
         actions = {
             BlockButton(stringResource(R.string.action_match), onMatch, style = ButtonStyle.Vermilion, icon = EmberIcons.Check, enabled = !busy)
             BlockButton(stringResource(R.string.action_no_match), onStop, style = ButtonStyle.Outline, enabled = !busy)
         },
     ) {
-        Display(question, Modifier.padding(top = 58.dp, bottom = 26.dp))
+        Display(question, Modifier.padding(top = if (short) 14.dp else 58.dp, bottom = if (short) 14.dp else 26.dp))
         Rule(colors.rule)
         // One line whatever the text size: a code that breaks is hard to compare.
         BasicText(
-            code, Modifier.padding(vertical = 26.dp).semantics { contentDescription = spoken }, EmberType.code.copy(color = colors.ink),
+            code, Modifier.padding(vertical = if (short) 12.dp else 26.dp).semantics { contentDescription = spoken }, EmberType.code.copy(color = colors.ink),
             maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(20.sp, EmberType.code.fontSize),
         )
         Rule(colors.rule)
@@ -296,6 +317,7 @@ fun SendersScreen(
     Page(
         bar = { BackBar(stringResource(R.string.senders_title), onBack) },
         notice = notice,
+        actionsFollow = roomForText() < 420,
         actions = {
             BlockButton(
                 if (chosen == null) stringResource(R.string.action_pick_code) else stringResource(R.string.action_match_named, chosen.code),

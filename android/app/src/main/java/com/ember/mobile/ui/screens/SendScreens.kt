@@ -270,7 +270,7 @@ fun TicketStub(name: String, facts: String, icon: ImageVector = EmberIcons.Folde
     Row(verticalAlignment = Alignment.CenterVertically) {
         EmberIcon(icon, null, Modifier.padding(end = 14.dp), 40.dp)
         Column {
-            Text(name, style = EmberType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name, style = EmberType.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(facts, Modifier.padding(top = 2.dp), style = EmberType.fact)
         }
     }

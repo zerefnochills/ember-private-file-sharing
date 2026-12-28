@@ -102,7 +102,17 @@ enum class Tab(@StringRes val label: Int, val icon: ImageVector) {
     Activity(R.string.tab_activity, EmberIcons.Activity),
 }
 
-/** One screen: a bar on top, scrolling content, and actions that stay in reach at the bottom. */
+/**
+ * Height of the screen, measured in ordinary text: 780 dp with doubled text has the room of 390.
+ * Screens where people compare something use it to keep that in view.
+ */
+@Composable
+fun roomForText(): Float = LocalConfiguration.current.screenHeightDp / LocalDensity.current.fontScale
+
+/**
+ * One screen: a bar on top, scrolling content, and actions that stay in reach at the bottom.
+ * With [actionsFollow] the actions come after the content instead of taking room from it.
+ */
 @Composable
 fun Page(
     modifier: Modifier = Modifier,
@@ -110,11 +120,20 @@ fun Page(
     notice: Notice? = null,
     signal: Boolean = false,
     scrolls: Boolean = true,
+    actionsFollow: Boolean = false,
     tabs: (@Composable () -> Unit)? = null,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = EmberTheme.colors
+    val below = @Composable { modifier: Modifier ->
+        if (actions != null || notice != null) {
+            Column(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                notice?.let { NoticeLine(it, signal) }
+                actions?.invoke(this)
+            }
+        }
+    }
     val background = if (signal) colors.signal else colors.paper
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalContentColor provides if (signal) colors.onSignal else colors.ink,
@@ -125,17 +144,11 @@ fun Page(
                 Modifier.weight(1f).fillMaxWidth()
                     .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(horizontal = MARGIN).padding(bottom = 28.dp),
-                content = content,
-            )
-            if (actions != null || notice != null) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = MARGIN).padding(top = 12.dp, bottom = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    notice?.let { NoticeLine(it, signal) }
-                    actions?.invoke(this)
-                }
+            ) {
+                content()
+                if (actionsFollow) below(Modifier.padding(top = 28.dp))
             }
+            if (!actionsFollow) below(Modifier.padding(horizontal = MARGIN).padding(top = 12.dp, bottom = 18.dp))
             tabs?.invoke()
         }
     }
@@ -223,9 +236,9 @@ private fun FoldingMark() {
 
 @Composable
 fun BackBar(title: String, onBack: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         IconAction(EmberIcons.Back, stringResource(R.string.action_back), onBack)
-        Text(title, Modifier.padding(start = 10.dp).weight(1f), style = EmberType.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.padding(start = 10.dp).weight(1f), style = EmberType.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
         trailing()
     }
 }

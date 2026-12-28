@@ -987,6 +987,16 @@ Entries:
 - Receive has no product code. `ASK_FOR_FILES` is off, and the relay has no request endpoints.
 - `claude/security-deps` is not merged.
 - Exact next step: the owner reviews C1 and C2. Do not start C3 or later before that. A specialist has to be found for gate G2.
+
+### 2026-12-28, Claude, Ember v1 Receive demo, Phase 2D and browser memory (branch claude/ember-v1)
+- Receive demo, simulated only: `RequestScreens.kt` (screens), `DemoRequest.kt` (debug builds only), `web-receiver/demo`. Eleven situations on each side, chosen from the strip. Six-digit codes, the relay address above the QR code, several senders. The comparison stays with one person until they are answered.
+- Two times, two wordings: a request "takes files until", files "can be opened until". Kept apart on every screen.
+- Small screens and doubled text: the code and the address stay in view before anything is scrolled (`RequestScreensFitTest`). The buttons used to push them out.
+- Cover and Stamp on Android and in the browser: `docs/adr/0011-cover-and-stamp.md`. Checked with `tools/cover-check`, which shares no code with Ember. Off in releases. The web receiver does not use it: only the demo does.
+- Browser memory: `docs/design/browser-large-files.md`. About 100 MB instead of 415 MB in the page for a 50 MB transfer. The limit is unchanged. Sizes above 1 GiB are refused, as specification 4.3 asks.
+- `experiments/browser-core` runs the unchanged Rust core in Chromium. Not shipped. It showed that the browser accepts some malformed transfers that the core refuses: a question for the reviewer.
+- Receive has no real code. `ASK_FOR_FILES` is off, the relay has no request endpoints. `claude/security-deps` is not merged. Nothing is deployed.
+- Exact next step: the owner reviews this. C3 and C4 wait for the protocol review.
 ```
 
 ---
