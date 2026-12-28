@@ -214,6 +214,34 @@ const tests = {
         });
     },
 
+    async 'damage in the middle gives out nothing, and the relay is not told it was opened'() {
+        const file = path.join(tempDir, 'damaged.bin');
+        await fs.writeFile(file, randomBytes(3_400_000));
+        for (const [what, change] of Object.entries({
+            'a changed byte': body => { body[500_000] ^= 1; return body; },
+            'a part cut short': body => body.subarray(0, body.length - 1),
+            'an empty part': () => Buffer.alloc(0),
+        })) {
+            const drop = await send(file, '--burn', '--no-strip');
+            await withPage(drop.fragment, async page => {
+                const asked = [];
+                page.on('request', req => asked.push(new URL(req.url()).pathname.split('/').at(-1)));
+                await page.route('**/parts/3', async route => {
+                    const response = await route.fetch();
+                    await route.fulfill({ status: 200, contentType: 'application/octet-stream', body: change(await response.body()) });
+                });
+                await page.goto(drop.url);
+                await visible(page, 'view-details');
+                await page.click('#btn-download');
+                await visible(page, 'view-error');
+                assert.equal(await page.textContent('#box-title'), 'This could not be verified', what);
+                assert.ok(!asked.includes('finish'), what);
+                assert.equal(await page.getAttribute('#btn-save', 'href'), null, what);
+                assert.equal(await page.locator('.save-one').count(), 0, what);
+            });
+        }
+    },
+
     async 'several files are listed, saved one by one, and saved together'() {
         const names = ['Facade.jpg', 'Brief.pdf', 'नमस्ते é.txt'];
         const contents = [randomBytes(1_300_000), randomBytes(5_000), Buffer.from('hello')];

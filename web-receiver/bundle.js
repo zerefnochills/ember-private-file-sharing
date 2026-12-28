@@ -8,6 +8,8 @@ const MAX_NAME_BYTES = 255;
 const LOCAL = 30;
 const CENTRAL = 46;
 const END = 22;
+// How much of a file is in memory while its checksum is worked out.
+const PIECE = 1048576;
 
 const encoder = new TextEncoder();
 const table = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -15,8 +17,9 @@ const table = Uint32Array.from({ length: 256 }, (_, n) => {
     return n >>> 0;
 });
 
-export function crc32(bytes) {
-    let crc = 0xffffffff;
+/** The checksum of [bytes], going on from [before] when a file is read in pieces. */
+export function crc32(bytes, before = 0) {
+    let crc = before ^ 0xffffffff;
     for (let i = 0; i < bytes.length; i++) crc = table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
     return (crc ^ 0xffffffff) >>> 0;
 }
@@ -77,24 +80,31 @@ export function planBundle(entries) {
     return { headers, trailer, totalLength: offset + trailer.length };
 }
 
-/** Returns [{ name, bytes }], or throws when the content is not exactly a bundle. */
-export function readBundle(content) {
+/**
+ * Returns [{ name, blob }], or throws when [content], a Blob, is not exactly a bundle. Only the
+ * directory and one piece of a file are in memory at a time. The files are parts of [content],
+ * not copies.
+ */
+export async function readBundle(content) {
     const damaged = () => new Error('Not a valid bundle');
-    if (content.length < END) throw damaged();
-    const view = new DataView(content.buffer, content.byteOffset, content.length);
-    const endAt = content.length - END;
-    const count = view.getUint16(endAt + 10, true);
-    const directory = view.getUint32(endAt + 12, true);
-    if (!count || count > MAX_FILES || directory > endAt) throw damaged();
+    const read = async (start, end) => new Uint8Array(await content.slice(start, end).arrayBuffer());
+    if (content.size < END) throw damaged();
+    const endAt = content.size - END;
+    const end = await read(endAt, content.size);
+    const count = new DataView(end.buffer).getUint16(10, true);
+    const directory = new DataView(end.buffer).getUint32(12, true);
+    if (!count || count > MAX_FILES || directory > endAt || directory > count * (CENTRAL + MAX_NAME_BYTES)) throw damaged();
 
+    const trailer = await read(endAt - directory, content.size);
+    const view = new DataView(trailer.buffer);
     const entries = [];
-    let at = endAt - directory;
+    let at = 0;
     for (let i = 0; i < count; i++) {
-        if (at + CENTRAL > endAt) throw damaged();
+        if (at + CENTRAL > directory) throw damaged();
         const length = view.getUint16(at + 28, true);
-        if (at + CENTRAL + length > endAt) throw damaged();
+        if (at + CENTRAL + length > directory) throw damaged();
         entries.push({
-            name: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(content.subarray(at + CENTRAL, at + CENTRAL + length)),
+            name: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(trailer.subarray(at + CENTRAL, at + CENTRAL + length)),
             size: view.getUint32(at + 24, true),
             crc32: view.getUint32(at + 16, true),
         });
@@ -102,17 +112,23 @@ export function readBundle(content) {
     }
 
     const plan = planBundle(entries);
-    const same = (expected, start) => expected.every((byte, i) => content[start + i] === byte);
-    if (plan.totalLength !== content.length || !same(plan.trailer, endAt - directory)) throw damaged();
+    const same = (expected, found) => expected.length === found.length && expected.every((byte, i) => found[i] === byte);
+    if (plan.totalLength !== content.size || !same(plan.trailer, trailer)) throw damaged();
+    const files = [];
     let offset = 0;
-    return entries.map((entry, i) => {
-        if (!same(plan.headers[i], offset)) throw damaged();
+    for (const [i, entry] of entries.entries()) {
+        if (!same(plan.headers[i], await read(offset, offset + plan.headers[i].length))) throw damaged();
         offset += plan.headers[i].length;
-        const bytes = content.subarray(offset, offset + entry.size);
+        let crc = 0;
+        for (let done = 0; done < entry.size; done += PIECE) {
+            crc = crc32(await read(offset + done, offset + Math.min(entry.size, done + PIECE)), crc);
+        }
+        if (crc !== entry.crc32) throw new Error('A file changed while it was sent');
+        // The type is left out on purpose: a file is saved, never opened in the page.
+        files.push({ name: entry.name, blob: content.slice(offset, offset + entry.size, 'application/octet-stream') });
         offset += entry.size;
-        if (crc32(bytes) !== entry.crc32) throw new Error('A file changed while it was sent');
-        return { name: entry.name, bytes };
-    });
+    }
+    return files;
 }
 
 /** A name from anywhere, made safe to show and to save: no path, no hidden direction changes. */

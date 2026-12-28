@@ -11,8 +11,8 @@ export async function initSodium() {
 export const KDF_CONTEXT = 'EMBERv1_';
 export const SUBKEY_ID_CONTENT = 1;
 export const CHUNK_SIZE = 1048576; // 1 MiB
-export const PART0_CIPHERTEXT_SIZE = 4137; // 24-byte header + 4096 plaintext + 17 auth tag
 export const METADATA_RECORD_SIZE = 4096;
+export const MAX_CONTENT_BYTES = 2 ** 30;
 
 export const AD_DROP = 'ember-drop-v1';
 
@@ -143,116 +143,147 @@ export function deriveContentKey(masterKey) {
 }
 
 /**
- * Decrypts a full drop ciphertext stream or concatenated parts.
+ * Opens a drop while it arrives, holding at most one encrypted chunk at a time.
+ *
+ * [onContent] gets each piece of the content once its own tag has been verified. A piece says
+ * nothing about the rest: until finish() returns, the drop can still turn out to be cut short,
+ * so nothing may be shown, saved or reported as opened before that. After any error the opener
+ * is dead, and everything it gave out has to be thrown away.
  */
-export function decryptDrop(contentKey, ciphertext) {
-    if (ciphertext.length < 24 + 17) {
-        throw new Error('Ciphertext too short for header and tag');
+export class DropOpener {
+    #key;
+    #onContent;
+    #state = null;
+    #waiting = new Uint8Array(0);
+    #metadata = null;
+    #received = 0;
+    #sawFinal = false;
+    #dead = false;
+
+    constructor(contentKey, onContent) {
+        this.#key = contentKey;
+        this.#onContent = onContent;
     }
 
-    const header = ciphertext.slice(0, 24);
-    const state = sodium.crypto_secretstream_xchacha20poly1305_init_pull(header, contentKey);
-
-    // Part 0 Message 0 metadata chunk: exactly 4096 plaintext + 17 auth tag = 4113 bytes
-    const part0End = 24 + 4096 + 17;
-    if (ciphertext.length < part0End) {
-        throw new Error('Ciphertext too short for metadata record');
+    /** The next bytes of the ciphertext, cut anywhere. */
+    push(bytes) {
+        this.#guard(() => {
+            let rest = bytes;
+            for (;;) {
+                const length = this.#nextLength();
+                if (this.#waiting.length + rest.length < length) break;
+                const missing = length - this.#waiting.length;
+                // Whole chunks are used where they are. Only a chunk cut in two is put together.
+                const chunk = this.#waiting.length ? join(this.#waiting, rest.subarray(0, missing)) : rest.subarray(0, length);
+                this.#waiting = new Uint8Array(0);
+                rest = rest.subarray(missing);
+                this.#open(chunk);
+            }
+            if (rest.length) this.#waiting = join(this.#waiting, rest);
+        });
     }
 
-    const part0Chunk = ciphertext.slice(24, part0End);
-    const pull0 = sodium.crypto_secretstream_xchacha20poly1305_pull(state, part0Chunk, AD_DROP);
-    if (!pull0) {
-        throw new Error('Authentication failed on metadata chunk');
+    /** All bytes have been pushed. Returns the metadata, or throws when anything is missing. */
+    finish() {
+        return this.#guard(() => {
+            if (!this.#metadata) {
+                throw new Error('Ciphertext too short for header and metadata record');
+            }
+            if (this.#waiting.length) {
+                const last = this.#waiting;
+                this.#waiting = new Uint8Array(0);
+                this.#open(last);
+            }
+            if (!this.#sawFinal) {
+                throw new Error('Cipherstream ended prematurely without FINAL tag');
+            }
+            if (this.#metadata.size > this.#received) {
+                throw new Error(`Size mismatch: stated content size (${this.#metadata.size}) exceeds decrypted length (${this.#received})`);
+            }
+            this.#dead = true;
+            return this.#metadata;
+        });
     }
 
-    // Message 0 MUST NOT be final unless content size is 0 and empty file
-    const metaRecord = pull0.message;
-    if (metaRecord.length !== 4096) {
-        throw new Error(`Unexpected metadata record size: ${metaRecord.length}`);
+    #guard(work) {
+        if (this.#dead) throw new Error('This drop can no longer be read');
+        try {
+            return work();
+        } catch (error) {
+            this.#dead = true;
+            throw error;
+        }
     }
 
-    // Layout: u32 big-endian json_len || json (UTF-8) || zero padding up to 4096
-    const view = new DataView(metaRecord.buffer, metaRecord.byteOffset, metaRecord.byteLength);
-    const jsonLen = view.getUint32(0, false);
-    if (jsonLen > 4096 - 4) {
+    #nextLength() {
+        if (!this.#state) return sodium.crypto_secretstream_xchacha20poly1305_HEADERBYTES;
+        return (this.#metadata ? CHUNK_SIZE : METADATA_RECORD_SIZE) + sodium.crypto_secretstream_xchacha20poly1305_ABYTES;
+    }
+
+    #open(chunk) {
+        if (!this.#state) {
+            this.#state = sodium.crypto_secretstream_xchacha20poly1305_init_pull(chunk, this.#key);
+            return;
+        }
+        if (this.#sawFinal) {
+            throw new Error('Unexpected trailing bytes after FINAL chunk');
+        }
+        const pull = sodium.crypto_secretstream_xchacha20poly1305_pull(this.#state, chunk, AD_DROP);
+        if (!pull) {
+            throw new Error('Authentication failed');
+        }
+        this.#sawFinal = pull.tag === sodium.crypto_secretstream_xchacha20poly1305_TAG_FINAL;
+        if (!this.#metadata) {
+            this.#metadata = readMetadata(pull.message);
+            return;
+        }
+        // What lies beyond the stated size is padding, and has to be zero.
+        const content = Math.min(pull.message.length, Math.max(0, this.#metadata.size - this.#received));
+        for (let i = content; i < pull.message.length; i++) {
+            if (pull.message[i] !== 0) {
+                throw new Error('Invalid padding: non-zero byte in content padding region');
+            }
+        }
+        this.#received += pull.message.length;
+        if (content) this.#onContent(pull.message.subarray(0, content));
+    }
+}
+
+function join(a, b) {
+    const both = new Uint8Array(a.length + b.length);
+    both.set(a);
+    both.set(b, a.length);
+    return both;
+}
+
+/** Layout: u32 big-endian json_len || json (UTF-8) || zero padding up to 4096. */
+function readMetadata(record) {
+    if (record.length !== METADATA_RECORD_SIZE) {
+        throw new Error(`Unexpected metadata record size: ${record.length}`);
+    }
+    const jsonLen = new DataView(record.buffer, record.byteOffset, record.byteLength).getUint32(0, false);
+    if (jsonLen > METADATA_RECORD_SIZE - 4) {
         throw new Error(`Declared JSON length ${jsonLen} exceeds limit 4092`);
     }
-
-    const jsonBytes = metaRecord.slice(4, 4 + jsonLen);
-    let metadata;
-    try {
-        const jsonText = new TextDecoder('utf-8', { fatal: true }).decode(jsonBytes);
-        metadata = JSON.parse(jsonText);
-    } catch (e) {
-        throw new Error(`Invalid metadata record JSON: ${e.message}`);
-    }
-
-    // Verify metadata padding (bytes 4 + jsonLen .. 4096 must be 0)
-    for (let i = 4 + jsonLen; i < 4096; i++) {
-        if (metaRecord[i] !== 0) {
+    for (let i = 4 + jsonLen; i < METADATA_RECORD_SIZE; i++) {
+        if (record[i] !== 0) {
             throw new Error(`Invalid padding in metadata record at offset ${i}`);
         }
     }
-
-    const declaredSize = metadata.size;
-    let offset = part0End;
-    const contentChunks = [];
-    let receivedContentBytes = 0;
-    let sawFinal = (pull0.tag === sodium.crypto_secretstream_xchacha20poly1305_TAG_FINAL);
-
-    while (offset < ciphertext.length) {
-        if (sawFinal) {
-            throw new Error('Unexpected trailing bytes after FINAL chunk');
-        }
-
-        // Remaining ciphertext chunk: chunk size is up to 1 MiB + 17 bytes, or whatever remains
-        const remaining = ciphertext.length - offset;
-        const chunkLen = Math.min(remaining, CHUNK_SIZE + 17);
-        const chunk = ciphertext.slice(offset, offset + chunkLen);
-        offset += chunkLen;
-
-        const pull = sodium.crypto_secretstream_xchacha20poly1305_pull(state, chunk, AD_DROP);
-        if (!pull) {
-            throw new Error('Authentication failed on content chunk');
-        }
-
-        contentChunks.push(pull.message);
-        receivedContentBytes += pull.message.length;
-
-        if (pull.tag === sodium.crypto_secretstream_xchacha20poly1305_TAG_FINAL) {
-            sawFinal = true;
-        }
+    const metadata = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(record.subarray(4, 4 + jsonLen)));
+    // docs/protocol-spec.md section 4.3, rule 4
+    if (!Number.isSafeInteger(metadata?.size) || metadata.size < 0 || metadata.size > MAX_CONTENT_BYTES) {
+        throw new Error('Invalid content size in metadata record');
     }
+    return metadata;
+}
 
-    if (!sawFinal) {
-        throw new Error('Cipherstream ended prematurely without FINAL tag');
-    }
-
-    // Flatten content chunks
-    const totalPlaintext = new Uint8Array(receivedContentBytes);
-    let pOffset = 0;
-    for (const c of contentChunks) {
-        totalPlaintext.set(c, pOffset);
-        pOffset += c.length;
-    }
-
-    if (declaredSize > totalPlaintext.length) {
-        throw new Error(`Size mismatch: stated content size (${declaredSize}) exceeds decrypted length (${totalPlaintext.length})`);
-    }
-
-    // Verify trailing padding bytes are all 0
-    for (let i = declaredSize; i < totalPlaintext.length; i++) {
-        if (totalPlaintext[i] !== 0) {
-            throw new Error('Invalid padding: non-zero byte in content padding region');
-        }
-    }
-
-    const content = totalPlaintext.slice(0, declaredSize);
-
-    return {
-        metadata,
-        content
-    };
+/** A whole drop at once, for small ones and the test vectors. The same code as above. */
+export function decryptDrop(contentKey, ciphertext) {
+    let content = new Uint8Array(0);
+    const opener = new DropOpener(contentKey, piece => { content = join(content, piece); });
+    opener.push(ciphertext);
+    return { metadata: opener.finish(), content };
 }
 
 /**

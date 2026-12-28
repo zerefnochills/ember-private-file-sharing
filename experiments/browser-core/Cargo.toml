@@ -1,0 +1,27 @@
+# An experiment, not part of Ember: nothing here is built, served or shipped with it.
+[package]
+name = "browser-core-experiment"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ember-core = { path = "../../core" }
+serde_json = "1"
+# Three versions of getrandom are in the tree. Each has to be told to ask the browser.
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

@@ -7,6 +7,7 @@ import {
     initSodium,
     deriveContentKey,
     decryptDrop,
+    DropOpener,
     parseLink,
     unwrapKey,
     hexToBytes,
@@ -60,6 +61,52 @@ async function main() {
             console.error(`  [FAIL] Decrypt: ${testCase.name}: ${e.message}`);
             failed++;
         }
+    }
+
+    // The same drops, arriving in pieces of every awkward size, and damaged in transit
+    const inPieces = (key, ciphertext, size) => {
+        const pieces = [];
+        const opener = new DropOpener(key, piece => pieces.push(piece.slice()));
+        for (let at = 0; at < ciphertext.length; at += size) opener.push(ciphertext.subarray(at, at + size));
+        const metadata = opener.finish();
+        return { metadata, content: Buffer.concat(pieces) };
+    };
+    const throws = work => {
+        try {
+            work();
+            return false;
+        } catch {
+            return true;
+        }
+    };
+    try {
+        for (const testCase of vectorJson.decrypt_cases) {
+            const key = deriveContentKey(hexToBytes(testCase.K_hex));
+            const ciphertext = hexToBytes(testCase.ciphertext_hex);
+            for (const size of [23, 24, 4113, 4137, 65537, 1048576, 1048593, 1048594]) {
+                if (inPieces(key, ciphertext, size).content.toString('hex') !== testCase.expect.content_hex) throw new Error(`${testCase.name} in pieces of ${size}`);
+            }
+            const damaged = {
+                'cut by one byte': ciphertext.subarray(0, -1),
+                'only the metadata': ciphertext.subarray(0, 4137),
+                'one byte more': Buffer.concat([ciphertext, Buffer.from([0])]),
+                'a second time at the end': Buffer.concat([ciphertext, ciphertext.subarray(24)]),
+                'last byte changed': ciphertext.map((byte, i) => (i === ciphertext.length - 1 ? byte ^ 1 : byte)),
+                'header changed': ciphertext.map((byte, i) => (i === 0 ? byte ^ 1 : byte)),
+            };
+            for (const [what, bytes] of Object.entries(damaged)) {
+                if (!throws(() => inPieces(key, bytes, 1048593))) throw new Error(`${testCase.name}, ${what}, was accepted`);
+            }
+        }
+        const { K_hex: K, ciphertext_hex: hex } = vectorJson.decrypt_cases[0];
+        const opener = new DropOpener(deriveContentKey(hexToBytes(K)), () => {});
+        if (!throws(() => opener.push(hexToBytes(hex).fill(1, 30, 40))) && !throws(() => opener.finish())) throw new Error('damage was missed');
+        if (!throws(() => opener.push(hexToBytes(hex))) || !throws(() => opener.finish())) throw new Error('a failed opener went on');
+        console.log('  [OK] Decrypt: in pieces of any size, and refused when damaged');
+        passed++;
+    } catch (e) {
+        console.error(`  [FAIL] In pieces: ${e.message}`);
+        failed++;
     }
 
     // 2. Verify wrap cases
@@ -145,7 +192,8 @@ async function main() {
         equal(metadata.bundle, 1, 'bundle version');
         equal(metadata.name, `${vector.title}.zip`, 'title');
         equal(bytesToHex(content), vector.content_hex, 'content');
-        const files = readBundle(content);
+        const files = await readBundle(new Blob([content]));
+        for (const file of files) file.bytes = new Uint8Array(await file.blob.arrayBuffer());
         equal(files.length, vector.files.length, 'number of files');
         files.forEach((file, i) => {
             equal(file.name, vector.files[i].name, 'name');
@@ -160,7 +208,7 @@ async function main() {
         for (const bad of refused) {
             let accepted = true;
             try {
-                readBundle(bad);
+                await readBundle(new Blob([bad]));
             } catch {
                 accepted = false;
             }
