@@ -980,6 +980,13 @@ Entries:
 - Fixed on the way: a second Ember window (a link tapped in another app) wiped private files that the first one still used. "Save all" and the other pickers no longer crash on a phone without a file picker.
 - Tested on emulators only: Android 11 (API 30) for the whole instrumentation suite, Android 12 (API 31) for saving into a folder through the system picker. Not run on a physical phone.
 - Exact next step: the owner reviews Phase 2A and 2B. Phase 2C starts with a written design for requests and match codes, not with code.
+
+### 2026-12-28, Claude, Ember v1 Phase 2C, milestones C1 and C2 (branch claude/ember-v1)
+- C1, existing issues: one place where a drop ends (`server/src/ending.rs`), receipts that admit a started opening, limits that suit shared networks, page files with their own address, previews removed when a transfer ends, receipts that fit large text, wording about when cancelling works. Reasons in ADR 0010.
+- C2, documents only: `docs/design/phase-2c-receive.md` (decisions recorded), `docs/design/receive-protocol-draft.md` (exact draft), `docs/design/receive-vectors/` (example values, calculated twice), `docs/reviews/receive-review-package.md` (for outside reviewers).
+- Receive has no product code. `ASK_FOR_FILES` is off, and the relay has no request endpoints.
+- `claude/security-deps` is not merged.
+- Exact next step: the owner reviews C1 and C2. Do not start C3 or later before that. A specialist has to be found for gate G2.
 ```
 
 ---

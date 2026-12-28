@@ -1,7 +1,8 @@
 # Phase 2C design: Receive and the match code
 
-- **Status:** proposal, waiting for the owner's review. Nothing in this document is built.
-- **Date:** 28 December 2026
+- **Status:** direction approved by the owner on 28 December 2026. **Receive is not built and is off in every build.** Milestones C1 and C2 are done. Work after C2 waits for the owner, and section 12 lists what waits for outside review
+- **Exact rules and bytes:** [`receive-protocol-draft.md`](receive-protocol-draft.md)
+- **For reviewers:** [`../reviews/receive-review-package.md`](../reviews/receive-review-package.md)
 - **Builds on:** protocol spec v1, ADR 0008 (Noise), ADR 0009 (several files), threat model T1 to T19
 - **Rule for this phase:** no new cryptography ships before the outside review in section 12
 
@@ -21,13 +22,21 @@ This keeps the drop format, padding, expiry, open once, cancelling, receipts and
 4. **A specialist must review the handshake and match code before release.** The parts are standard. The way they are combined is ours.
 5. **"Opened" was an overstatement, and is already corrected.** I tested it: a drop can be reported as opened without its key and without downloading anything. The app now says "Reported opened". Section 10 has the details.
 
-**Decisions I need from you are in section 14.**
+**Decisions are recorded in section 14.**
+
+### How to read this document
+
+| Kind | Where |
+|---|---|
+| **Exists today**, with tests | Drops, receipts, cancelling, limits (3.3, left column), and all of section 10 marked "done" |
+| **Proposed**, no product code | Everything else about requests, sessions, match code, tickets and sending from a browser |
+| **Assumed**, not confirmed by anyone outside | The table below, and A1 to A12 in the review package |
 
 ### What was checked, and what was not
 
 | Claim | How it is known |
 |---|---|
-| The proposed handshake works in the library Ember already uses, and rejects a sender who has not seen the QR code | Tried in a throwaway program outside the repository |
+| The proposed handshake works in the library Ember already uses, and rejects a sender who has not seen the QR code | Tried outside the product, in two separate programs with the same result |
 | Ember's Rust core and that library build for browsers, about 356 KB compressed including metadata removal | Built once. **Not yet run in a browser** |
 | An opening can be reported without the key | Tried against a local relay |
 | Odds of a forged match | Calculated, assuming the review confirms the design |
@@ -219,7 +228,11 @@ What remains visible: someone who tries repeatedly could guess that a request is
 - The transfer's time is separate from the request's. A file sent at 19:55 for 2 hours outlives a request that closes at 20:00, and the sender sees the exact end time before sending.
 - Open once is on by default. With it off, the receipt says "Cannot be known", as today.
 
+The sender sees both times with different words. "They take files until 20:00" is about the request. "They can open it until 01:55" is about the transfer.
+
 ### 5.2 Cancelling
+
+**The sender can cancel until an opening is reported or the time limit passes. Nothing reaches a copy that someone saved.** Every screen with a Cancel button says both.
 
 | When | What cancelling does | What the sender is told |
 |---|---|---|
@@ -227,7 +240,8 @@ What remains visible: someone who tries repeatedly could guess that a request is
 | While uploading | The relay deletes the parts that arrived | "Cancelled. The relay reports it deleted" |
 | Uploaded, not opened | The relay deletes the drop. The key the receiver holds opens nothing | The same |
 | While being opened | Stops the parts not yet fetched | "Cancelled while it was being opened. They may have part or all of it" |
-| After the report | Nothing | "Too late to cancel" |
+| After the report | Nothing. The relay has already deleted it | "It can no longer be cancelled. A copy they saved stays with them" |
+| After the time limit | Nothing. The same | "Time ran out", without a Cancel button |
 
 **Limit:** the receiver's phone downloads only when the person taps Open. A modified app could download at once. With open once on, that shows up as "Opening started". With it off, the sender cannot see it.
 
@@ -248,6 +262,15 @@ https://<relay>/t/<dropId>#<management token>
 **Browser history:** opening a link can leave it in the browser's history, and some browsers sync history between devices. The page removes the private part from the address bar after reading it, which does not guarantee removal everywhere. This is one reason why K must not be in a ticket.
 
 App senders get the same control in Activity, as today.
+
+**Simple and accessible.** The ticket page has one job and works for people who open it in a hurry:
+
+- One headline that says what is known, one Cancel button, and the time limit. Everything else is below.
+- The same ticket as in the app: whole, torn after a reported opening, stamped after cancelling.
+- Colour and shape only repeat what the words say. Changes are read out by screen readers.
+- Usable with the keyboard, at 200% zoom and at 320 pixels width, with buttons at least 48 pixels high.
+- Before leaving without the link, one plain question: "Without this ticket you cannot cancel later. Keep it?"
+- Reduced motion shows the torn ticket without the animation.
 
 ### 5.4 Where Cover and Stamp fit
 
@@ -328,7 +351,7 @@ Codes are revealed only while the request screen is open on the receiver's phone
 - The Ember app opens requests only for its own relay address, and names any other.
 - Requests are short, and Ember offers no printing.
 
-These help people notice. They do not make it impossible.
+These help people notice. They do not make it impossible, and we expect many people not to check.
 
 ### 6.5 Saying no
 
@@ -535,7 +558,17 @@ Not part of 2C. Requirements for a later phase:
 
 The receiver shares the link in a chat instead of showing it. Both stay on the call and read the code aloud. The page adds: "Compare on a call, not in the same chat", because someone who can change messages in the chat could change the code there too.
 
-### 9.3 Changes to approved screens
+### 9.3 The browser looks like the app
+
+Browser senders are most senders, so their pages get the same care:
+
+- The approved identity, unchanged: paper, ink, one orange, Inter, monospace for data only, folder, ruler, ticket, stamps, light and dark.
+- The same components already used by the approved browser demo and the existing page for opening drops. No simplified version for phones.
+- The same words for the same thing in both.
+- First view without waiting for the encryption code, which loads while the person chooses files.
+- Checked with side-by-side pictures of app and browser for every step, in light, dark, small and enlarged.
+
+### 9.4 Changes to approved screens
 
 The look stays. Only these details change:
 
@@ -543,14 +576,16 @@ The look stays. Only these details change:
 |---|---|
 | Request open | One line with the relay address. A "Someone is ready" row |
 | Match code, both sides | Six digits. A second card when two senders are ready |
-| Receive setup | "Accepts" becomes "Pictures, PDFs and text files". "Until you open the files" stays correct |
+| Receive setup | "Open for" becomes "Take files for". "Accepts" becomes "Pictures, PDFs and text files". "Until you open the files" stays correct |
 | New small states | Waiting, stopped, not connected, "On its way", "Never finished arriving" |
 
 ---
 
 ## 10. Existing issues
 
-### 10.1 Receipt wording: corrected
+All of this is about functions that people already have. Done means changed and tested in the working branch.
+
+### 10.1 Receipt wording: done
 
 Today anyone who knows a drop's ID can claim it and report it as opened. I did this against a local relay with neither the key nor a download, and the receipt changed to opened. Ember needs the full link to learn the ID, so a stranger cannot do it, but the relay itself or a faulty app could.
 
@@ -562,7 +597,11 @@ Today anyone who knows a drop's ID can claim it and report it as opened. I did t
 | No opening confirmed | **No opening reported** |
 | Started, not confirmed yet | **Someone started. Nothing reported yet.** |
 
-This is a separate commit in the app, demo, README, spec and privacy policy. The ticket still tears only on that report.
+The ticket still tears only on that report. Added in C1:
+
+- An active receipt says until when cancelling works and that it cannot remove saved copies.
+- If someone had started opening before the cancellation, expiry or removal, the receipt says "Someone had started. They may have part or all of it." The relay now records this one yes-or-no value.
+- A cancellation that comes too late says why.
 
 ### 10.2 Optional: proof that the key was used
 
@@ -570,28 +609,31 @@ The receiver's app could send a value that only someone holding K can calculate,
 
 It still would not prove that a person read anything, or who they were. It uses K for a new purpose, so it needs the same outside review. **I recommend including it in that review, and shipping it only if the reviewer agrees.**
 
-### 10.3 Previews after expiry: evaluation
+### 10.3 Previews after a transfer ends: done
 
-Today the name and small picture of a sent transfer stay on the phone for one hour after expiry, and Android may be about 15 minutes late.
+Before, the name and small picture stayed on the phone for one hour after expiry. The options were:
 
 | Option | Good | Bad |
 |---|---|---|
 | Keep as is | Easy to recognise in the list | A picture of an ID stays an hour longer than the transfer |
-| **Remove the picture when the transfer ends in any way. Keep the name for the hour** (recommended) | The most sensitive part goes first. The receipt stays readable | Finished entries show a plain icon |
+| **Remove the picture when the transfer ends in any way. Keep the name for the hour** (chosen) | The most sensitive part goes first. The receipt stays readable | Finished entries show a plain icon |
 | Remove both at once | Least data | "Something was opened at 14:32" helps nobody |
 
-The hour itself should stay. The relay keeps the reason for the same hour, so a last-minute opening can still be learned. Not changed yet.
+The picture goes as soon as the app learns the ending, and at the latest at the time limit, which the phone knows by itself. With the app closed, Android does it, up to about 15 minutes late. A phone that is offline cannot know about an earlier ending.
 
-### 10.4 Found while reading the code
+The hour for the name stays. The relay keeps the reason for the same hour, so a last-minute opening can still be learned.
 
-These are small, exist today, and should be fixed in milestone C1. None has been changed.
+### 10.4 Found while reading the code: done
 
-| Issue | Effect | Fix |
+| Issue | What was found | Now |
 |---|---|---|
-| Cancelling does not wait for an opening that finishes in the same instant | A receipt could say "You cancelled it" although it was opened. Found by reading the code, not reproduced | Same lock for both, and the first reason stays |
-| `app.js` may be stored for an hour while the page is always fresh | After an update, a new page can meet an old script | Version in file names |
-| All creation shares 60 tries per 15 minutes and address | A shop's Wi-Fi could reach it | Separate limits |
-| At the largest text size, the label "Opening" on a receipt breaks inside the word | Cosmetic | Put the label above the value |
+| Cancelling and opening in the same instant | **Reproduced in a test:** both sides were told that they had succeeded. Expiry, cleanup and removal could also replace an earlier reason | One place ends a drop, under one lock. The first reason stays |
+| Repeated "upload complete" | Found while testing the fix. It could undo a claim, so that a drop that opens once was opened twice | Fixed the same way |
+| Page and script of different versions | `app.js` could be an hour old | Every build has its own address and integrity values. A changed script is refused, and the page says to reload |
+| Shared networks | All creation shared 60 tries, and a refusal could last 15 minutes | Refills continuously, so waits are seconds. Separate for each kind of request, charged by size. The same amount of data as before |
+| Large text on receipts | "Opening" broke inside the word | The label stands above the value |
+
+Reasons and limits are in ADR 0010.
 
 ---
 
@@ -636,7 +678,7 @@ The 50 MB limit stays. Nothing here depends on it:
 
 | Gate | Needed before |
 |---|---|
-| G1: your approval of this design | Any 2C code |
+| G1: your approval of this design (given for the direction, 28 December 2026) | Any 2C code |
 | G2: reviewer agrees with V1 to V4 **on paper** | Building the app and browser screens on top of it |
 | G3: library updates reviewed and merged | Any release that contains Receive |
 | G4: full report, serious findings fixed | Turning Receive on in a release build |
@@ -712,8 +754,8 @@ flowchart TB
 
 | Milestone | Done when |
 |---|---|
-| **C1** Existing issues | Fixes and tests merged into the working branch |
-| **C2** Specification | Every byte described, vectors published, ready to send to the reviewer |
+| **C1** Existing issues. **Done** | Fixes and tests are in the working branch |
+| **C2** Specification. **Done** | Every byte described, example values published, ready to send to the reviewer |
 | **C3** Core | Handshake and code in Rust, all simulators fail to break it, browser build runs the same vectors |
 | **C4** Relay and command line | Two command-line clients complete a transfer. Isolation and limit tests pass |
 | **C5** Android receiver | Create, compare, accept, open, close, restart. Off in release builds |
@@ -723,68 +765,46 @@ flowchart TB
 
 I would pause for your review after C2, C4 and C6.
 
-### 14.2 Decisions for you
+### 14.2 Decisions
 
-| # | Question | My recommendation |
+Made by the owner on 28 December 2026.
+
+| # | Question | Decision |
 |---|---|---|
-| 1 | Six-digit code instead of four? | **Yes** |
-| 2 | Show the relay address under the QR code? | **Yes.** It is the main defence against a copied site for people without the app |
-| 3 | Files only, no text messages through a request? | **Yes** for the first release |
-| 4 | Requests open for 1 hour by default, instead of 6? | **Yes** |
-| 5 | Use Ember's Rust core in the browser for sending? | **Yes** |
-| 6 | Remove the small picture as soon as a transfer ends? | **Yes** |
-| 7 | Include the opening proof in the outside review? | **Yes** |
-| 8 | Who will do the specialist review? | Start looking now. It decides when Receive can launch |
+| 1 | Six-digit code | Approved |
+| 2 | Relay address under the QR code | Approved |
+| 3 | Files only | Approved |
+| 4 | Requests open for 1 hour by default | Approved |
+| 5 | Rust core in the browser | Approved in principle, subject to specialist review |
+| 6 | Remove previews immediately when transfers end | Approved. Done in C1 |
+| 7 | Opening proof in the outside review | Approved |
+| 8 | Specialist | **Open.** Nobody chosen yet |
+
+### 14.3 Work that does not depend on the security review
+
+**Could start whenever you decide.** None of it needs the new protocol.
+
+| Work | Why it is independent |
+|---|---|
+| Test the current app on real phones: camera, TalkBack, vibration, slow networks | Existing functions |
+| Cover and Stamp (Phase 2D): checks that covered content is gone from exported copies, more picture types, the same tool in the browser | No keys involved |
+| Request, match and ticket screens in the demo, app and browser, with the decisions above | Sample data, sends nothing |
+| Test with people: do they compare codes, notice addresses, find the ticket? | Uses the demo. Its result can change the design cheaply now |
+| Existing browser page: open large files piece by piece | Existing format. Prepares larger files |
+| Rust core in the browser with **existing** drops: speed, memory, all present test vectors | An experiment that is not shipped |
+| Load tests, monitoring without personal data, hosting, backup, incident plan | Operations |
+| Legal questions, privacy text, takedown process | Lawyer |
+
+**Partly independent.** Background uploads (8.5): the job, notification and storage of encrypted parts can be built. Keeping K on the phone while the app is closed belongs to V7.
+
+**Possible before the review, with the risk of doing it twice.** C3 (core and attack simulators) and C4 (relay and command line) are allowed after G1. They stay off, and the simulators would help the reviewer. If the review changes the protocol, part of the work is repeated.
+
+**Must wait for G2.** The real Android receiver (C5), browser sender (C6), and anything else that hands over K.
+
+**Must wait for a decision of yours.** The first commit on `claude/security-deps` updates only the `url` library and contains no cryptography. It is not merged.
 
 ---
 
-## Appendix A: relay endpoints
+## Appendix: exact rules
 
-New endpoints only. Everything about drops stays as in protocol spec section 7. Error answers follow the existing form.
-
-| Method and path | Permission | Purpose |
-|---|---|---|
-| `GET /r/{id}`, `GET /t/{id}` | none | The sender page and the ticket page. Changes nothing |
-| `POST /v1/requests` | Proof of work | Open a request. Body: time limit, fingerprints of the join token and the owner token. Returns the ID and closing time |
-| `GET /v1/requests/{id}/events?after=&wait=` | Owner token | New sessions and messages for the receiver. Waits up to 25 seconds |
-| `DELETE /v1/requests/{id}` | Owner token | Close |
-| `POST /v1/requests/{id}/sessions` | Join token and proof of work | Start a session with handshake message 1. Returns the session ID and session token |
-| `GET /v1/sessions/{id}/messages?after=&wait=` | Session token | Messages for this sender only |
-| `POST /v1/sessions/{id}/messages` | Session token or owner token | Send one sealed message of exactly 1,024 bytes. Repeating the same number is harmless |
-| `DELETE /v1/sessions/{id}` | Session token or owner token | Stop |
-
-- A request that is closed, expired, full or unknown answers `410` to a sender, with the same body.
-- Tokens are 32 random bytes or derived as below. The relay stores fingerprints only and compares them in constant time.
-- Requests are stored like drop records. Sessions are kept in memory.
-- Takedown and reports accept a request ID, in addition to drops.
-- The access log gains these route patterns, without IDs.
-
-## Appendix B: keys and messages
-
-For the reviewer. Exact bytes follow in milestone C2.
-
-| Name | How it is made | Who has it |
-|---|---|---|
-| Request key pair | Random X25519 pair for each request | Private part: receiver's phone. Public part: QR code |
-| QR key `J` | 16 random bytes | Anyone who saw the QR code |
-| Join token | `BLAKE2b(key = J, "ember-join-v1")` | The same, and the relay sees it when a sender joins |
-| Noise PSK | `BLAKE2b(key = J, "ember-psk-v1")`, 32 bytes | Anyone who saw the QR code. Never the relay |
-| Prologue | `"ember-receive-v1"`, relay address, request ID, complete link payload | Both sides, not private |
-| Commitment | `BLAKE2b("ember-commit-v1", session ID, receiver's 32-byte number)` | Sent inside handshake message 2 |
-| Match code | Section 6.2 | Both screens |
-| K | As today, 32 random bytes for each drop | Sender, then receiver |
-
-| # | Direction | Content, always padded | Sent when |
-|---|---|---|---|
-| 1 | Sender to receiver | Noise message 1, empty payload | Sender pressed Continue |
-| 2 | Receiver to sender | Noise message 2 with the commitment | A comparison place is free and the request screen is open |
-| 3 | Sender to receiver | Sender's number, summary | Message 2 is valid |
-| 4 | Receiver to sender | Receiver's number | The code has been counted, saved and shown |
-| 5 | Sender to receiver | Yes or stop | The person decided |
-| 6 | Receiver to sender | Yes or stop | The person decided |
-| 7 | Sender to receiver | Drop ID, K, time limit, open once | **Own Yes given and message 6 is Yes** |
-| 8 | Receiver to sender | Stored | K has been written to encrypted storage |
-
-Messages 5 and 6 can arrive in either order.
-
-Rules: one handshake state is used once and dropped after any error. Messages out of order end the session. Every message has a version, and unknown versions end the session with "Update Ember".
+Endpoints, keys, messages and storage are in [`receive-protocol-draft.md`](receive-protocol-draft.md). It replaces the two appendices of the first version of this document. If the two disagree, the draft is right.
