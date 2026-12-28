@@ -121,6 +121,9 @@ pub struct Tombstone {
     /// Lets the sender, and nobody else, read the reason.
     #[serde(default)]
     pub delete_token_hash: Option<[u8; 32]>,
+    /// Someone had claimed it when it ended, so part or all of it may have been downloaded.
+    #[serde(default)]
+    pub opening_started: bool,
 }
 
 impl Tombstone {
@@ -133,6 +136,7 @@ impl Tombstone {
             reason: Some(reason),
             ended_at: Some(now),
             delete_token_hash: Some(record.delete_token_hash),
+            opening_started: record.claim_expires_at.is_some(),
         }
     }
 }
@@ -170,6 +174,10 @@ pub struct ReceiptResponse {
     pub state: ReceiptState,
     /// When the drop ended, in Unix seconds. Absent while it is still on the relay.
     pub ended_at: Option<u64>,
+    /// True when it was cancelled, expired or removed after an opening had started. The
+    /// recipient may then have part or all of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opening_started: bool,
 }
 
 /// Request body for POST /v1/mailboxes

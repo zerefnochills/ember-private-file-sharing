@@ -1,0 +1,2 @@
+# The page checks these files byte by byte.
+web-receiver/dist/** -text

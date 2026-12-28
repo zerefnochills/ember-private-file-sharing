@@ -1654,13 +1654,33 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     assert!(body_drop.contains("Ember: open a transfer"));
     // Relative asset paths would resolve to /d/app.js here, which matches the
     // drop route and returns HTML that the browser refuses to run (A-4).
-    assert!(body_drop.contains(r#"src="/app.js""#));
-    assert!(body_drop.contains(r#"href="/style.css""#));
+    let version = include_str!("../../web-receiver/dist/version.txt");
+    let assets = format!("/assets/{version}");
+    for (attribute, name) in [("src", "app.js"), ("href", "style.css")] {
+        let tag = format!(r#"{attribute}="{assets}/{name}" integrity="sha384-"#);
+        assert!(body_drop.contains(&tag), "{tag}");
+    }
+
+    // A page of another build must not get these files, and nothing may remember the refusal.
+    for path in [
+        "/app.js".to_string(),
+        "/style.css".to_string(),
+        "/assets/0000000000000000/app.js".to_string(),
+        "/assets/0000000000000000/fonts/inter-medium.woff2".to_string(),
+        format!("{assets}/version.txt"),
+    ] {
+        let req = Request::builder().uri(&path).body(Body::empty()).unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND, "{path}");
+        if path.starts_with("/assets/") {
+            assert_eq!(res.headers().get("cache-control").unwrap(), "no-store");
+        }
+    }
 
     // 3. GET /style.css serves CSS
     let req_css = Request::builder()
         .method("GET")
-        .uri("/style.css")
+        .uri(format!("{assets}/style.css"))
         .body(Body::empty())
         .unwrap();
     let res_css = app.clone().oneshot(req_css).await.unwrap();
@@ -1675,7 +1695,7 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     // 4. GET /app.js serves JavaScript bundle
     let req_js = Request::builder()
         .method("GET")
-        .uri("/app.js")
+        .uri(format!("{assets}/app.js"))
         .body(Body::empty())
         .unwrap();
     let res_js = app.clone().oneshot(req_js).await.unwrap();
@@ -1683,6 +1703,10 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
     assert_eq!(
         res_js.headers().get("content-type").unwrap(),
         "application/javascript; charset=utf-8"
+    );
+    assert_eq!(
+        res_js.headers().get("cache-control").unwrap(),
+        "public, max-age=31536000, immutable"
     );
     let bytes_js = response_bytes(res_js).await;
     assert!(!bytes_js.is_empty());
@@ -1696,7 +1720,7 @@ async fn test_web_receiver_static_assets_serving_and_security_headers() {
         ("other.woff2", StatusCode::NOT_FOUND),
     ] {
         let req = Request::builder()
-            .uri(format!("/fonts/{name}"))
+            .uri(format!("{assets}/fonts/{name}"))
             .body(Body::empty())
             .unwrap();
         let res = app.clone().oneshot(req).await.unwrap();

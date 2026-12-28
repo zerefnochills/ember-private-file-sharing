@@ -49,8 +49,7 @@ pub fn sanitize_route_template(path: &str) -> &'static str {
     }
 
     match parts.as_slice() {
-        ["style.css"] => "/style.css",
-        ["app.js"] => "/app.js",
+        ["assets", _, _] | ["assets", _, "fonts", _] => "/assets/{version}/{name}",
         ["d", _] => "/d/{id}",
         ["v1", "pow", "challenge"] => "/v1/pow/challenge",
         ["v1", "blobs"] => "/v1/blobs",

@@ -41,8 +41,9 @@ struct ServerArgs {
     #[arg(long = "trusted-proxy")]
     trusted_proxies: Vec<std::net::IpAddr>,
 
-    /// Max blob creation requests per 15-minute window per IP
-    #[arg(long, default_value_t = 60)]
+    /// Upload units per address and 15 minutes. An upload costs 1 to 5 units by size, so 300
+    /// allows 60 full-size uploads or 300 small ones. Units come back continuously
+    #[arg(long, default_value_t = 300)]
     rate_limit: u32,
 
     /// Path to persistent access log file

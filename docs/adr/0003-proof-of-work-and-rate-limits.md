@@ -50,7 +50,7 @@ The system must:
 
 5. **Coarse In-Memory Rate Limiter:**
    - Keyed by client IP (`IpAddr`). IPv6 addresses are masked to `/64` prefix to prevent address-rotation abuse.
-   - Sliding window / token bucket per IP stored strictly in memory (default 60 blob creations per 15-minute window).
+   - Sliding window / token bucket per IP stored strictly in memory (default 60 blob creations per 15-minute window). Replaced by ADR 0010: separate allowances that refill continuously, with uploads charged by size.
    - When exceeded, returns HTTP `429 Too Many Requests` with `Retry-After` header.
    - Expired buckets are purged automatically; zero IP addresses or counters are persisted to disk or logs.
 

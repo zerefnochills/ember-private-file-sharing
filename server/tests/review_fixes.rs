@@ -91,6 +91,36 @@ async fn forged_forwarded_for_does_not_bypass_rate_limit() {
     );
 }
 
+/// People behind one address share an allowance, so somebody's broken requests must not use it up.
+#[tokio::test]
+async fn refused_requests_do_not_use_up_a_shared_address() {
+    let state = AppState::with_pow_and_rate_limit(
+        Arc::new(MemoryStorage::new()),
+        4,
+        RateLimitConfig {
+            max_requests: 2,
+            window_secs: 900,
+        },
+    );
+    let app = app(state);
+    for _ in 0..20 {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/v1/blobs")
+            .header("Content-Type", "application/json")
+            .header("X-Pow-Challenge", "made-up")
+            .header("X-Pow-Nonce", "1")
+            .body(Body::from(serde_json::to_vec(&req(8250, 2)).unwrap()))
+            .unwrap();
+        let status = app.clone().oneshot(request).await.unwrap().status();
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(
+        post_create(&app, &req(8250, 2), None).await,
+        StatusCode::CREATED
+    );
+}
+
 /// Declared size and part count must agree, so nobody can reserve millions of parts.
 #[tokio::test]
 async fn inconsistent_size_and_part_count_is_rejected() {
@@ -208,5 +238,6 @@ fn expired_tombstone() -> ember_server::model::Tombstone {
         reason: None,
         ended_at: None,
         delete_token_hash: None,
+        opening_started: false,
     }
 }

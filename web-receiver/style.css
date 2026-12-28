@@ -1,8 +1,8 @@
 /* Inter Tight and JetBrains Mono, SIL Open Font License 1.1 (see fonts/OFL.txt). */
-@font-face { font-family: Inter; font-weight: 500; src: url(/fonts/inter-medium.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: Inter; font-weight: 600; src: url(/fonts/inter-semibold.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: Inter; font-weight: 700; src: url(/fonts/inter-display.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: Mono; font-weight: 400; src: url(/fonts/mono-regular.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Inter; font-weight: 500; src: url(fonts/inter-medium.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Inter; font-weight: 600; src: url(fonts/inter-semibold.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Inter; font-weight: 700; src: url(fonts/inter-display.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Mono; font-weight: 400; src: url(fonts/mono-regular.woff2) format("woff2"); font-display: swap; }
 
 /* Paper, ink and one vermilion. The same values are in the Android app (ui/Theme.kt). */
 :root {
@@ -154,3 +154,7 @@ footer p { max-width: 68ch; }
 
 .open-form { display: grid; gap: 1.25rem; margin-top: 1.75rem; }
 .open-form .problem { margin-bottom: 0; }
+
+/* Shows itself when the script has not started after a while. The script removes it. */
+.slow { visibility: hidden; animation: slow 0s 12s forwards; }
+@keyframes slow { to { visibility: visible; } }

@@ -3,6 +3,7 @@
 //! Exposes router, storage implementations, and sweeper for integration testing and the server binary.
 
 pub mod access_log;
+pub mod ending;
 pub mod error;
 pub mod model;
 pub mod pow;

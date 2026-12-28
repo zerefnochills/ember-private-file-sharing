@@ -3,7 +3,8 @@
 use std::time::Duration;
 use tokio::time::sleep;
 
-use crate::model::{BlobState, EndReason, Tombstone};
+use crate::ending;
+use crate::model::EndReason;
 use crate::state::{now_secs, AppState};
 
 /// Runs a single sweep iteration across all stored blobs.
@@ -16,26 +17,23 @@ pub async fn sweep_once(state: &AppState) -> usize {
     let now = now_secs();
     let mut deleted_count = 0;
 
-    for record in blobs {
-        let should_delete = now >= record.expires_at
-            || (record.burn && record.claim_expires_at.is_some_and(|exp| now >= exp))
-            || (record.state == BlobState::Uploading
-                && now >= record.created_at + state.upload_timeout_secs);
-
-        if should_delete {
-            let lapsed = now < record.expires_at && record.state == BlobState::Available;
-            let reason = if lapsed {
-                EndReason::ClaimLapsed
-            } else {
-                EndReason::Expired
-            };
-            let _ = state
-                .storage
-                .record_tombstone(&record.id, &Tombstone::new(&record, reason, now))
-                .await;
-            if state.storage.delete_blob(&record.id).await.is_ok() {
-                deleted_count += 1;
+    for seen in blobs {
+        // A record next to its own deletion note was left by an interrupted deletion.
+        let half_deleted = state.storage.is_tombstone(&seen.id).await.unwrap_or(false);
+        if ending::due(&seen, now, state.upload_timeout_secs).is_none() && !half_deleted {
+            continue;
+        }
+        let held = state.claim_lock.lock().await;
+        let ended = match state.storage.get_blob(&seen.id).await {
+            Ok(Some(record)) => {
+                let reason = ending::due(&record, now, state.upload_timeout_secs);
+                let reason = reason.unwrap_or(EndReason::Expired);
+                ending::end(state, &held, &record, reason).await.is_ok()
             }
+            _ => false,
+        };
+        if ended {
+            deleted_count += 1;
         }
     }
 

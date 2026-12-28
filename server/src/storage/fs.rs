@@ -99,6 +99,7 @@ fn parse_tombstone(content: &str) -> Option<Tombstone> {
             reason: None,
             ended_at: None,
             delete_token_hash: None,
+            opening_started: false,
         });
     }
     serde_json::from_str(content).ok()

@@ -63,7 +63,7 @@ jobs:
         run: |
           if ! git diff --exit-code --stat -- dist; then
             echo "web-receiver/dist is stale: run npm run build and commit the result"; exit 1; fi
-          sha256sum dist/app.js dist/index.html dist/style.css | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum dist/app.js dist/index.html dist/style.css dist/version.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Open real share links in Chrome

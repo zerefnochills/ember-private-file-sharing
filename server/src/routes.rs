@@ -19,6 +19,7 @@ use ember_protocol::{
     ABYTES, MAX_LIFETIME_SECS, MAX_PART_SIZE, MAX_THREAD_ENVELOPE_BYTES, PART0_SIZE,
 };
 
+use crate::ending;
 use crate::error::ServerError;
 use crate::model::{
     AdminTakedownRequest, BlobMetadataResponse, BlobRecord, BlobState, ClaimResponse,
@@ -27,6 +28,7 @@ use crate::model::{
     PowSolutionPayload, PushMessageRequest, PushMessageResponse, ReceiptResponse, ReceiptState,
     ReportRecord, SubmitReportRequest, SubmitReportResponse, TakedownRecord, Tombstone,
 };
+use crate::rate_limit::{upload_units, Kind};
 use crate::state::{now_secs, resolve_client_ip, AppState};
 
 type Peer = Option<Extension<ConnectInfo<std::net::SocketAddr>>>;
@@ -34,6 +36,8 @@ type Peer = Option<Extension<ConnectInfo<std::net::SocketAddr>>>;
 const INDEX_HTML: &str = include_str!("../../web-receiver/dist/index.html");
 const STYLE_CSS: &str = include_str!("../../web-receiver/dist/style.css");
 const APP_JS: &str = include_str!("../../web-receiver/dist/app.js");
+/// Written by the web build from the content of all assets.
+const ASSET_VERSION: &str = include_str!("../../web-receiver/dist/version.txt");
 const FONT_MEDIUM: &[u8] = include_bytes!("../../web-receiver/dist/fonts/inter-medium.woff2");
 const FONT_SEMIBOLD: &[u8] = include_bytes!("../../web-receiver/dist/fonts/inter-semibold.woff2");
 const FONT_DISPLAY: &[u8] = include_bytes!("../../web-receiver/dist/fonts/inter-display.woff2");
@@ -45,9 +49,8 @@ pub fn public_router(state: AppState) -> Router {
     Router::new()
         .route("/", get(serve_index))
         .route("/d/{id}", get(serve_drop_page))
-        .route("/style.css", get(serve_css))
-        .route("/app.js", get(serve_js))
-        .route("/fonts/{name}", get(serve_font))
+        .route("/assets/{version}/{name}", get(serve_asset))
+        .route("/assets/{version}/fonts/{name}", get(serve_font))
         .route("/v1/pow/challenge", get(get_pow_challenge))
         .route("/v1/blobs", post(create_blob))
         .route("/v1/blobs/{id}", get(get_metadata).delete(delete_blob))
@@ -109,43 +112,44 @@ async fn serve_drop_page(AxumPath(_id): AxumPath<String>) -> Response {
     serve_index().await
 }
 
-async fn serve_css() -> Response {
-    let mut resp = (StatusCode::OK, STYLE_CSS).into_response();
+/// Every build of the page has its own asset address. A page can therefore never run with the
+/// script of another build, and browsers may keep the files for good.
+fn asset(
+    version: &str,
+    content_type: &'static str,
+    body: Response,
+) -> Result<Response, ServerError> {
+    if version != ASSET_VERSION {
+        return Err(ServerError::NotFound);
+    }
+    let mut resp = body;
     let headers = resp.headers_mut();
-    headers.insert(
-        CONTENT_TYPE,
-        HeaderValue::from_static("text/css; charset=utf-8"),
-    );
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(
         "x-content-type-options",
         HeaderValue::from_static("nosniff"),
     );
     headers.insert(
         CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=3600"),
+        HeaderValue::from_static("public, max-age=31536000, immutable"),
     );
-    resp
+    Ok(resp)
 }
 
-async fn serve_js() -> Response {
-    let mut resp = (StatusCode::OK, APP_JS).into_response();
-    let headers = resp.headers_mut();
-    headers.insert(
-        CONTENT_TYPE,
-        HeaderValue::from_static("application/javascript; charset=utf-8"),
-    );
-    headers.insert(
-        "x-content-type-options",
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=3600"),
-    );
-    resp
+async fn serve_asset(
+    AxumPath((version, name)): AxumPath<(String, String)>,
+) -> Result<Response, ServerError> {
+    let (content_type, body) = match name.as_str() {
+        "style.css" => ("text/css; charset=utf-8", STYLE_CSS),
+        "app.js" => ("application/javascript; charset=utf-8", APP_JS),
+        _ => return Err(ServerError::NotFound),
+    };
+    asset(&version, content_type, body.into_response())
 }
 
-async fn serve_font(AxumPath(name): AxumPath<String>) -> Result<Response, ServerError> {
+async fn serve_font(
+    AxumPath((version, name)): AxumPath<(String, String)>,
+) -> Result<Response, ServerError> {
     let font = match name.as_str() {
         "inter-medium.woff2" => FONT_MEDIUM,
         "inter-semibold.woff2" => FONT_SEMIBOLD,
@@ -153,18 +157,7 @@ async fn serve_font(AxumPath(name): AxumPath<String>) -> Result<Response, Server
         "mono-regular.woff2" => FONT_MONO,
         _ => return Err(ServerError::NotFound),
     };
-    let mut resp = font.into_response();
-    let headers = resp.headers_mut();
-    headers.insert(CONTENT_TYPE, HeaderValue::from_static("font/woff2"));
-    headers.insert(
-        "x-content-type-options",
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=3600"),
-    );
-    Ok(resp)
+    asset(&version, "font/woff2", font.into_response())
 }
 
 fn client_ip(state: &AppState, peer: &Peer, headers: &HeaderMap) -> std::net::IpAddr {
@@ -230,62 +223,6 @@ fn extract_claim_token(headers: &HeaderMap) -> Result<String, ServerError> {
     Ok(token.to_string())
 }
 
-async fn check_lazy_expiry(state: &AppState, record: &BlobRecord) -> Result<(), ServerError> {
-    let now = now_secs();
-
-    // Check hard expiry
-    if now >= record.expires_at {
-        let _ = state
-            .storage
-            .record_tombstone(&record.id, &Tombstone::new(record, EndReason::Expired, now))
-            .await;
-        let _ = state.storage.delete_blob(&record.id).await;
-        return Err(ServerError::Gone);
-    }
-
-    // Check burn claim window expiry
-    if record.burn {
-        if let Some(claim_exp) = record.claim_expires_at {
-            if now >= claim_exp {
-                let _ = state
-                    .storage
-                    .record_tombstone(
-                        &record.id,
-                        &Tombstone::new(record, EndReason::ClaimLapsed, now),
-                    )
-                    .await;
-                let _ = state.storage.delete_blob(&record.id).await;
-                return Err(ServerError::Gone);
-            }
-        }
-    }
-
-    // Check uncompleted upload timeout (1 hour)
-    if record.state == BlobState::Uploading && now >= record.created_at + state.upload_timeout_secs
-    {
-        let _ = state.storage.delete_blob(&record.id).await;
-        return Err(ServerError::Gone);
-    }
-
-    Ok(())
-}
-
-async fn lookup_blob(state: &AppState, id: &str) -> Result<BlobRecord, ServerError> {
-    match state.storage.get_blob(id).await? {
-        Some(record) => {
-            check_lazy_expiry(state, &record).await?;
-            Ok(record)
-        }
-        None => {
-            if state.storage.is_tombstone(id).await? {
-                Err(ServerError::Gone)
-            } else {
-                Err(ServerError::NotFound)
-            }
-        }
-    }
-}
-
 /// POST /v1/blobs
 fn extract_pow_solution(
     headers: &HeaderMap,
@@ -327,14 +264,6 @@ async fn create_blob(
     headers: HeaderMap,
     Json(req): Json<CreateBlobRequest>,
 ) -> Result<Response, ServerError> {
-    // 1. Check coarse IP rate limiter
-    let client_ip = client_ip(&state, &peer, &headers);
-    state.rate_limiter.check_and_record(client_ip).await?;
-
-    // 2. Extract and verify Proof of Work
-    let (challenge, nonce) = extract_pow_solution(&headers, req.pow.as_ref())?;
-    state.pow.verify_solution(&challenge, nonce).await?;
-
     if req.size == 0 {
         return Err(ServerError::BadRequest(
             "Size must be greater than 0".to_string(),
@@ -366,6 +295,21 @@ async fn create_blob(
             "Declared size and part count are inconsistent".to_string(),
         ));
     }
+
+    // Refuse a busy address before its work is checked, so that a solved challenge stays usable.
+    // Charge it only for a valid request: neighbours on the same network share the allowance.
+    let client_ip = client_ip(&state, &peer, &headers);
+    let units = upload_units(req.size);
+    state
+        .rate_limiter
+        .check(Kind::Upload, client_ip, units)
+        .await?;
+    let (challenge, nonce) = extract_pow_solution(&headers, req.pow.as_ref())?;
+    state.pow.verify_solution(&challenge, nonce).await?;
+    state
+        .rate_limiter
+        .charge(Kind::Upload, client_ip, units)
+        .await?;
 
     let now = now_secs();
     let ttl = req
@@ -419,7 +363,7 @@ async fn upload_part(
     body: Bytes,
 ) -> Result<Response, ServerError> {
     validate_blob_id(&id)?;
-    let record = lookup_blob(&state, &id).await?;
+    let record = ending::lookup(&state, &id).await?;
 
     let token = extract_bearer_token(&headers)?;
     let token_hash = hash_token(&token);
@@ -470,7 +414,7 @@ async fn complete_blob(
     headers: HeaderMap,
 ) -> Result<Response, ServerError> {
     validate_blob_id(&id)?;
-    let mut record = lookup_blob(&state, &id).await?;
+    let record = ending::lookup(&state, &id).await?;
 
     let token = extract_bearer_token(&headers)?;
     let token_hash = hash_token(&token);
@@ -500,8 +444,15 @@ async fn complete_blob(
         )));
     }
 
-    record.state = BlobState::Available;
-    state.storage.update_blob(&record).await?;
+    // Read it again under the lock: it may have been cancelled, or completed by an earlier
+    // attempt and claimed since. Writing the old record back would undo that.
+    let held = state.claim_lock.lock().await;
+    let mut record = ending::lookup_held(&state, &held, &id).await?;
+    if record.state == BlobState::Uploading {
+        record.state = BlobState::Available;
+        state.storage.update_blob(&record).await?;
+    }
+    drop(held);
 
     let mut response = StatusCode::OK.into_response();
     response
@@ -516,7 +467,7 @@ async fn get_metadata(
     AxumPath(id): AxumPath<String>,
 ) -> Result<Response, ServerError> {
     validate_blob_id(&id)?;
-    let record = lookup_blob(&state, &id).await?;
+    let record = ending::lookup(&state, &id).await?;
 
     let res = BlobMetadataResponse {
         size: record.size,
@@ -541,8 +492,8 @@ async fn claim_blob(
     validate_blob_id(&id)?;
     // Serialise claims: lookup, check and update must be one atomic step, otherwise two
     // concurrent readers could both be handed a claim token for a one-view blob.
-    let _guard = state.claim_lock.lock().await;
-    let mut record = lookup_blob(&state, &id).await?;
+    let held = state.claim_lock.lock().await;
+    let mut record = ending::lookup_held(&state, &held, &id).await?;
 
     if record.state != BlobState::Available {
         return Err(ServerError::BadRequest(
@@ -563,20 +514,11 @@ async fn claim_blob(
     }
 
     let now = now_secs();
-    if let Some(exp) = record.claim_expires_at {
-        if now < exp {
-            return Err(ServerError::Conflict(
-                "Blob already claimed by an active reader".to_string(),
-            ));
-        } else {
-            // Claim expired without finish -> delete blob
-            state
-                .storage
-                .record_tombstone(&id, &Tombstone::new(&record, EndReason::ClaimLapsed, now))
-                .await?;
-            state.storage.delete_blob(&id).await?;
-            return Err(ServerError::Gone);
-        }
+    // A lapsed claim has already ended the drop in the lookup above.
+    if record.claim_expires_at.is_some() {
+        return Err(ServerError::Conflict(
+            "Blob already claimed by an active reader".to_string(),
+        ));
     }
 
     // Generate 16-byte random claim token
@@ -609,7 +551,7 @@ async fn download_part(
     headers: HeaderMap,
 ) -> Result<Response, ServerError> {
     validate_blob_id(&id)?;
-    let record = lookup_blob(&state, &id).await?;
+    let record = ending::lookup(&state, &id).await?;
 
     if record.state != BlobState::Available {
         return Err(ServerError::BadRequest(
@@ -683,8 +625,8 @@ async fn finish_blob(
     headers: HeaderMap,
 ) -> Result<Response, ServerError> {
     validate_blob_id(&id)?;
-    let _guard = state.claim_lock.lock().await;
-    let record = lookup_blob(&state, &id).await?;
+    let held = state.claim_lock.lock().await;
+    let record = ending::lookup_held(&state, &held, &id).await?;
 
     if record.burn {
         let claim_str = extract_claim_token(&headers)?;
@@ -694,15 +636,7 @@ async fn finish_blob(
             _ => return Err(ServerError::Unauthorized),
         }
 
-        // Delete burned blob immediately upon verified finish, and record tombstone!
-        state
-            .storage
-            .record_tombstone(
-                &id,
-                &Tombstone::new(&record, EndReason::RecipientFinished, now_secs()),
-            )
-            .await?;
-        state.storage.delete_blob(&id).await?;
+        ending::end(&state, &held, &record, EndReason::RecipientFinished).await?;
     }
 
     let mut response = StatusCode::OK.into_response();
@@ -719,7 +653,10 @@ async fn delete_blob(
     headers: HeaderMap,
 ) -> Result<Response, ServerError> {
     validate_blob_id(&id)?;
-    let record = lookup_blob(&state, &id).await?;
+    // Waits for an opening that is being finished. If that came first, this answers "gone", and
+    // the receipt says what happened.
+    let held = state.claim_lock.lock().await;
+    let record = ending::lookup_held(&state, &held, &id).await?;
 
     let token = extract_bearer_token(&headers)?;
     let token_hash = hash_token(&token);
@@ -727,14 +664,7 @@ async fn delete_blob(
         return Err(ServerError::Unauthorized);
     }
 
-    state
-        .storage
-        .record_tombstone(
-            &id,
-            &Tombstone::new(&record, EndReason::Revoked, now_secs()),
-        )
-        .await?;
-    state.storage.delete_blob(&id).await?;
+    ending::end(&state, &held, &record, EndReason::Revoked).await?;
 
     let mut response = StatusCode::NO_CONTENT.into_response();
     response
@@ -761,8 +691,8 @@ async fn get_receipt(
         if !authorised(&record.delete_token_hash) {
             return Err(ServerError::Unauthorized);
         }
-        // Expires or releases the drop first when its time has passed.
-        if check_lazy_expiry(&state, &record).await.is_ok() {
+        // Ends the drop first when its time has passed. It can also have ended just now.
+        if let Ok(record) = ending::lookup(&state, &id).await {
             let now = now_secs();
             let receipt = match record.state {
                 BlobState::Uploading => ReceiptState::Uploading,
@@ -771,7 +701,7 @@ async fn get_receipt(
                 }
                 BlobState::Available => ReceiptState::Available,
             };
-            return Ok(receipt_response(receipt, None));
+            return Ok(receipt_response(receipt, None, false));
         }
     }
 
@@ -782,7 +712,14 @@ async fn get_receipt(
         .ok_or(ServerError::NotFound)?;
     match (tombstone.reason, tombstone.delete_token_hash) {
         (Some(reason), Some(stored)) if authorised(&stored) => {
-            Ok(receipt_response(reason.into(), tombstone.ended_at))
+            let state = ReceiptState::from(reason);
+            // The other states say themselves how far the opening came.
+            let cut_short = matches!(
+                state,
+                ReceiptState::Revoked | ReceiptState::Expired | ReceiptState::Removed
+            );
+            let started = cut_short && tombstone.opening_started;
+            Ok(receipt_response(state, tombstone.ended_at, started))
         }
         (_, Some(_)) => Err(ServerError::Unauthorized),
         // Written by an older relay: the drop is gone, and the reason is not known.
@@ -790,8 +727,13 @@ async fn get_receipt(
     }
 }
 
-fn receipt_response(state: ReceiptState, ended_at: Option<u64>) -> Response {
-    let mut response = Json(ReceiptResponse { state, ended_at }).into_response();
+fn receipt_response(state: ReceiptState, ended_at: Option<u64>, opening_started: bool) -> Response {
+    let receipt = ReceiptResponse {
+        state,
+        ended_at,
+        opening_started,
+    };
+    let mut response = Json(receipt).into_response();
     response
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -831,7 +773,7 @@ async fn create_mailbox(
     // Mailbox creation had no throttle at all: anyone could create unlimited mailboxes and
     // fill the disk. Apply the same per-address limit as blob creation.
     let ip = client_ip(&state, &peer, &headers);
-    state.rate_limiter.check_and_record(ip).await?;
+    state.rate_limiter.charge(Kind::Mailbox, ip, 1).await?;
 
     // Proof of work verification (milestone M4 / open item O2)
     let (challenge, nonce) = extract_pow_solution(&headers, req.pow.as_ref())?;
@@ -1112,7 +1054,10 @@ async fn submit_report(
     Json(req): Json<SubmitReportRequest>,
 ) -> Result<Response, ServerError> {
     let client_ip = client_ip(&state, &peer, &headers);
-    state.rate_limiter.check_and_record(client_ip).await?;
+    state
+        .rate_limiter
+        .charge(Kind::Report, client_ip, 1)
+        .await?;
 
     // Bound every free-text field: reports are stored for 30 days and the endpoint has no
     // proof-of-work, so unbounded fields would let anyone fill the disk.
@@ -1220,7 +1165,7 @@ async fn admin_takedown(
 ) -> Result<Response, ServerError> {
     // Throttle guessing of the admin token (every attempt counts against the caller's address).
     let ip = client_ip(&state, &peer, &headers);
-    state.rate_limiter.check_and_record(ip).await?;
+    state.rate_limiter.charge(Kind::Admin, ip, 1).await?;
     authenticate_admin(&headers, &state)?;
 
     // Identifiers become file-system paths: accept only well-formed IDs.
@@ -1239,19 +1184,28 @@ async fn admin_takedown(
 
     match req.target_type.as_str() {
         "blob" => {
-            let now = now_secs();
-            let record = state.storage.get_blob(&req.target_id).await?;
-            let _ = state.storage.delete_blob(&req.target_id).await;
-            let tombstone = Tombstone {
-                expires_at: now + state.max_ttl_secs,
-                reason: Some(EndReason::Removed),
-                ended_at: Some(now),
-                delete_token_hash: record.map(|record| record.delete_token_hash),
-            };
-            let _ = state
-                .storage
-                .record_tombstone(&req.target_id, &tombstone)
-                .await;
+            let held = state.claim_lock.lock().await;
+            match state.storage.get_blob(&req.target_id).await? {
+                Some(record) => {
+                    ending::end(&state, &held, &record, EndReason::Removed).await?;
+                }
+                // Already gone: what the sender was told stays true.
+                None if state.storage.is_tombstone(&req.target_id).await? => {}
+                None => {
+                    let now = now_secs();
+                    let tombstone = Tombstone {
+                        expires_at: now + state.max_ttl_secs,
+                        reason: Some(EndReason::Removed),
+                        ended_at: Some(now),
+                        delete_token_hash: None,
+                        opening_started: false,
+                    };
+                    state
+                        .storage
+                        .record_tombstone(&req.target_id, &tombstone)
+                        .await?;
+                }
+            }
         }
         "mailbox" => {
             let _ = state.storage.delete_mailbox(&req.target_id).await;
@@ -1291,7 +1245,7 @@ async fn admin_list_reports(
     headers: HeaderMap,
 ) -> Result<Response, ServerError> {
     let ip = client_ip(&state, &peer, &headers);
-    state.rate_limiter.check_and_record(ip).await?;
+    state.rate_limiter.charge(Kind::Admin, ip, 1).await?;
     authenticate_admin(&headers, &state)?;
 
     let reports = state.storage.list_reports().await?;

@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:;">
     <title>Ember: open a transfer</title>
-    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="%ASSETS%/style.css" integrity="%STYLE_INTEGRITY%">
 </head>
 <body>
     <div class="page">
@@ -18,6 +18,7 @@
         <div class="lead">
             <h1 id="box-title">Checking the link</h1>
             <p id="box-note" class="note hidden"></p>
+            <p id="slow" class="note slow">This is taking longer than usual. If nothing changes, reload the page.</p>
             <div id="folder" class="folder-host hidden"></div>
         </div>
 
@@ -98,6 +99,6 @@
         </footer>
     </div>
 
-    <script type="module" src="/app.js"></script>
+    <script type="module" src="%ASSETS%/app.js" integrity="%SCRIPT_INTEGRITY%"></script>
 </body>
 </html>

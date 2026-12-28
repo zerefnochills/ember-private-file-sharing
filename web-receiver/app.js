@@ -454,6 +454,7 @@ el.btnCopyText.addEventListener('click', () => {
 
 // App Initialization
 async function initApp() {
+    byId('slow').remove();
     drawIcons();
     try {
         await initSodium();

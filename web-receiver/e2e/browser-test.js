@@ -120,6 +120,32 @@ async function saveDownload(page) {
 }
 
 const tests = {
+    async 'a script from another build is refused, and the page says what to do'() {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        try {
+            await page.route('**/app.js', async route => {
+                const response = await route.fetch();
+                await route.fulfill({ response, body: `window.ran = true;${await response.text()}` });
+            });
+            await page.goto(relay);
+            assert.equal(await page.isVisible('#slow'), false, 'not at once: a slow connection is normal');
+            await page.evaluate(() => document.getElementById('slow').getAnimations()[0].finish());
+            assert.equal(await page.isVisible('#slow'), true);
+            assert.equal(await page.evaluate(() => window.ran), undefined, 'the changed script did not run');
+
+            await page.unrouteAll();
+            const cached = [];
+            page.on('response', res => { if (res.url().includes('/assets/')) cached.push(res.headers()['cache-control']); });
+            await page.reload();
+            await visible(page, 'view-input');
+            assert.equal(await page.locator('#slow').count(), 0);
+            assert.ok(cached.length >= 2 && cached.every(value => value.includes('immutable')));
+        } finally {
+            await context.close();
+        }
+    },
+
     async 'share link opens a text drop'() {
         const text = 'Ember web receiver ✓ नमस्ते\nsecond line';
         const drop = await send('--text', text);
