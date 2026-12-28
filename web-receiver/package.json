@@ -8,7 +8,8 @@
     "test": "node test-vectors.js",
     "build": "node build.js",
     "demo": "node demo/build.js",
-    "test:e2e": "node e2e/browser-test.js"
+    "test:e2e": "node e2e/browser-test.js",
+    "test:prepare": "node e2e/prepare-test.js"
   },
   "license": "AGPL-3.0",
   "dependencies": {

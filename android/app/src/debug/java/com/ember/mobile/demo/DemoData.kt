@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.asImageBitmap
 import com.ember.mobile.DropState
+import com.ember.mobile.Picture
 import com.ember.mobile.R
 import com.ember.mobile.ui.screens.UiFile
 import com.ember.mobile.ui.screens.UiTransfer
@@ -14,13 +15,13 @@ class DemoData(context: Context) {
     private fun picture(id: Int): Bitmap = BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inScaled = false })
 
     private val context = context.applicationContext
-    val specimenPicture: Bitmap = picture(R.drawable.demo_specimen)
+    val specimenPicture = Picture(picture(R.drawable.demo_specimen))
     private val facadePreview = picture(R.drawable.demo_facade).asImageBitmap()
 
     val facade = UiFile("facade", "Facade.jpg", "7.6 MB", facadePreview, CHECKED, isPicture = true)
     val poster = UiFile("poster", "Poster.png", "5.1 MB", picture(R.drawable.demo_poster).asImageBitmap(), CHECKED, isPicture = true)
     val brief = UiFile("brief", "Brief.pdf", "5.7 MB", null, CHECKED)
-    val specimen = UiFile("specimen", "Specimen card.jpg", "1.2 MB", specimenPicture.asImageBitmap(), CHECKED, isPicture = true)
+    val specimen = UiFile("specimen", "Specimen card.jpg", "1.2 MB", specimenPicture.bitmap.asImageBitmap(), CHECKED, isPicture = true)
     val contract = UiFile("contract", "Signed contract.pdf", "0.4 MB", null, warning = "Signed PDF. Hidden details were left in.")
 
     val all = listOf(facade, poster, brief, specimen, contract)

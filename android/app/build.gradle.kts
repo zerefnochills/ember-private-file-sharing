@@ -73,6 +73,10 @@ android {
     sourceSets["main"].assets.directories.add(rootProject.projectDir.parentFile.resolve("testvectors").absolutePath)
     sourceSets["main"].assets.directories.add(rootProject.projectDir.parentFile.resolve("docs/legal").absolutePath)
 
+    // Used by the tests in the JVM and on a device.
+    sourceSets["test"].kotlin.directories.add(file("src/sharedTest/java").absolutePath)
+    sourceSets["androidTest"].kotlin.directories.add(file("src/sharedTest/java").absolutePath)
+
     testOptions {
         // Robolectric draws the Compose screens in the JVM unit tests.
         unitTests.isIncludeAndroidResources = true

@@ -96,8 +96,8 @@ class CoverExportInstrumentedTest {
 
     @Test
     fun theFileThatIsSentHoldsNothingFromUnderACover() {
-        // Room around the line, because the photo's own compression spreads ink a little.
-        val covers = listOf(Cover(0.05f, 0.48f, 0.95f, 0.60f))
+        // Tight around the line: the app adds what the photo's compression needs.
+        val covers = listOf(Cover(0.13f, 0.505f, 0.90f, 0.565f))
         val (a, name) = exported("0000 1111 2222", covers)
         val (b, _) = exported("9999 8888 7777", covers)
 
@@ -110,12 +110,22 @@ class CoverExportInstrumentedTest {
         val picture = BitmapFactory.decodeByteArray(a, 0, a.size)
         assertNotNull(picture)
         var brightest = 0
-        for (y in (picture.height * 0.482).toInt()..(picture.height * 0.598).toInt() step 3) {
-            for (x in (picture.width * 0.06).toInt()..(picture.width * 0.94).toInt() step 3) brightest = maxOf(brightest, Color.red(picture.getPixel(x, y)))
+        for (y in (picture.height * 0.507).toInt()..(picture.height * 0.563).toInt() step 3) {
+            for (x in (picture.width * 0.14).toInt()..(picture.width * 0.89).toInt() step 3) brightest = maxOf(brightest, Color.red(picture.getPixel(x, y)))
         }
         assertTrue("the cover is solid black, brightest was $brightest", brightest <= 4)
         // And the rest is still there, so this did not pass because everything is black.
         val line = (0 until picture.width).any { Color.red(picture.getPixel(it, (picture.height * 0.17).toInt())) < 80 }
         assertTrue("the public line is still readable", line)
+    }
+
+    /** Copies made on this device for tools/cover-check: see scripts in that folder. */
+    @Test
+    fun copiesForTheIndependentCheck() {
+        val folder = InstrumentationRegistry.getArguments().getString("cover_cases")
+        org.junit.Assume.assumeTrue(folder != null)
+        val to = File(context.getExternalFilesDir(null), "cover-out").apply { deleteRecursively(); mkdirs() }
+        CoverCases.export(File(folder!!), to, context.cacheDir)
+        assertEquals(36, to.list()!!.size)
     }
 }

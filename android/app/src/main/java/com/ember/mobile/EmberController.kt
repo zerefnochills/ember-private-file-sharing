@@ -19,6 +19,7 @@ import com.ember.mobile.core.inspectLink
 import com.ember.mobile.ui.Notice
 import com.ember.mobile.ui.Tab
 import com.ember.mobile.ui.screens.Preparation
+import com.ember.mobile.ui.screens.PrepareEditor
 import com.ember.mobile.ui.screens.SendOptions
 import com.ember.mobile.ui.screens.UiFile
 import com.ember.mobile.ui.screens.UiTransfer
@@ -37,6 +38,7 @@ class CreatedLink(val link: String, val passphrase: String?, val drop: SentDrop,
 /** A file waiting to be sent: a cleaned private copy, never the original. */
 class StagedFile(val file: PreparedFileSend, val preview: ImageBitmap?, val prepared: Boolean = false) {
     val id: String get() = file.file.name
+    val isPicture: Boolean get() = file.mime.startsWith("image/")
 }
 
 /** A verified file that was received. Its private copy is wiped once it has been saved. */
@@ -83,10 +85,14 @@ class EmberController(
     private var named = false
 
     /** The picture on the Cover and Stamp screen, and which staged file it belongs to. */
-    var picture by mutableStateOf<android.graphics.Bitmap?>(null)
+    var picture by mutableStateOf<Picture?>(null)
         private set
     private var pictureOf: String? = null
     var preparation by mutableStateOf(Preparation())
+        private set
+
+    /** Lives here, so that turning the phone does not lose the covers. */
+    var editor by mutableStateOf(PrepareEditor())
         private set
     var created by mutableStateOf<CreatedLink?>(null)
         private set
@@ -303,13 +309,17 @@ class EmberController(
         picture = null
         pictureOf = null
         preparation = Preparation()
+        editor = PrepareEditor()
     }
 
     /** Opens Cover and Stamp. The last picture opened is kept, so changes can be undone later. */
     fun prepare(id: String) {
-        if (picture != null && pictureOf == id) return go(Place.Prepare)
+        if (picture != null && pictureOf == id) {
+            editor = PrepareEditor(preparation)
+            return go(Place.Prepare)
+        }
         val item = staged.firstOrNull { it.id == id } ?: return
-        run(R.string.busy_reading, { item.file.picture(ImagePreparer.MAX_SIDE) ?: throw IllegalArgumentException("Not a picture") }) {
+        run(R.string.busy_reading, { ImagePreparer.open(item.file.file).takeIf { item.isPicture } ?: throw IllegalArgumentException("Not a picture") }) {
             forgetPicture()
             picture = it
             pictureOf = id

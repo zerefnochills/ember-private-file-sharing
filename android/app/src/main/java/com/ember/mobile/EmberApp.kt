@@ -150,7 +150,7 @@ fun EmberApp(incoming: IncomingShare?, onIncomingHandled: () -> Unit = {}, onSha
             uploading = app.uploading, stopped = app.uploadStopped, onCancel = app::cancelUpload,
         )
         Place.Prepare -> app.picture?.let { picture ->
-            PrepareScreen(picture, app.preparation, today(), app.notice, ::back, app::usePreparation)
+            PrepareScreen(picture, app.editor, today(), app.notice, ::back, app::usePreparation)
         }
         Place.Ticket -> app.created?.let { made ->
             TicketScreen(

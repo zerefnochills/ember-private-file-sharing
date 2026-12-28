@@ -45,6 +45,7 @@ import com.ember.mobile.ui.screens.MatchCodeScreen
 import com.ember.mobile.ui.screens.MessageScreen
 import com.ember.mobile.ui.screens.OpenedScreen
 import com.ember.mobile.ui.screens.Preparation
+import com.ember.mobile.ui.screens.PrepareEditor
 import com.ember.mobile.ui.screens.PrepareScreen
 import com.ember.mobile.ui.screens.ReceiptScreen
 import com.ember.mobile.ui.screens.ReceiveScreen
@@ -170,7 +171,7 @@ fun DemoApp(start: DemoPlace = DemoPlace.Tabs, onLeave: () -> Unit) {
             },
         )
         // Real processing, on the sample card only.
-        DemoPlace.Prepare -> PrepareScreen(data.specimenPicture, preparation, today(), notice, { go(DemoPlace.Details) }) { next ->
+        DemoPlace.Prepare -> PrepareScreen(data.specimenPicture, remember(place) { PrepareEditor(preparation) }, today(), notice, { go(DemoPlace.Details) }) { next ->
             preparation = next
             val copy = ImagePreparer.render(data.specimenPicture, next.covers, next.stamp).asImageBitmap()
             files = files.map { if (it.id == "specimen") it.copy(name = resources.getString(R.string.prepared_name), preview = copy) else it }

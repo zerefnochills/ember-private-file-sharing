@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.remember
 import com.ember.mobile.demo.DemoData
 import com.ember.mobile.demo.SamplePicker
 import com.ember.mobile.ui.DemoStrip
@@ -25,6 +26,7 @@ import com.ember.mobile.ui.screens.MatchCodeScreen
 import com.ember.mobile.ui.screens.MessageScreen
 import com.ember.mobile.ui.screens.OpenedScreen
 import com.ember.mobile.ui.screens.Preparation
+import com.ember.mobile.ui.screens.PrepareEditor
 import com.ember.mobile.ui.screens.PrepareScreen
 import com.ember.mobile.ui.screens.ReceiptScreen
 import com.ember.mobile.ui.screens.ReceiveScreen
@@ -104,8 +106,8 @@ class ScreenshotsTest {
     fun preparing() {
         stage()
         val covers = listOf(Cover(0.32f, 0.375f, 0.62f, 0.445f), Cover(0.32f, 0.51f, 0.83f, 0.58f), Cover(0.32f, 0.645f, 0.72f, 0.715f))
-        draw("prepare-start") { PrepareScreen(data.specimenPicture, Preparation(), "27 Dec 2026", null, {}, {}) }
-        draw("prepare") { PrepareScreen(data.specimenPicture, Preparation(covers, Stamp("For flat viewing only", "27 Dec 2026", 0.44f, 0.82f)), "27 Dec 2026", null, {}, {}) }
+        draw("prepare-start") { PrepareScreen(data.specimenPicture, remember { PrepareEditor() }, "27 Dec 2026", null, {}, {}) }
+        draw("prepare") { PrepareScreen(data.specimenPicture, remember { PrepareEditor(Preparation(covers, Stamp("For flat viewing only", "27 Dec 2026", 0.44f, 0.82f))) }, "27 Dec 2026", null, {}, {}) }
     }
 
     @Test

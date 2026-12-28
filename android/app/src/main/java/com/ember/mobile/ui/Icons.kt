@@ -58,6 +58,7 @@ object EmberIcons {
     val Cover = icon("Cover", "M3 5 H21 M3 19 H14", "M3 9 H21 V15 H3 Z")
     val Stamp = icon("Stamp", "M4 21 H20 M4.8 17.6 V13.6 H10 V11 L8.6 6.4 A3.5 3.5 0 0 1 15.4 6.4 L14 11 V13.6 H19.2 V17.6 Z")
     val TakeBack = icon("TakeBack", "M8.6 4.4 L3.4 9.6 L8.6 14.8 M3.4 9.6 H15 A5.2 5.2 0 0 1 15 20 H8.4")
+    val Redo = icon("Redo", "M15.4 4.4 L20.6 9.6 L15.4 14.8 M20.6 9.6 H9 A5.2 5.2 0 0 0 9 20 H15.6")
     val Alert = icon("Alert", "M12 3 L22 20.6 H2 Z M12 9.6 V15", "M11.2 16.6 h1.6 v1.6 h-1.6 z")
     val Document = icon("Document", "M5 2.8 H14.2 L19 7.6 V21.2 H5 Z M14 2.8 V7.8 H19")
     val Flag = icon("Flag", "M5 22 V3.2 H19.2 L16 8 L19.2 12.8 H5")

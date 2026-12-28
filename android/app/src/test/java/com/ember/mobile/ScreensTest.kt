@@ -26,6 +26,7 @@ import com.ember.mobile.ui.EmberTheme
 import com.ember.mobile.ui.ExpiryRuler
 import com.ember.mobile.ui.LightColors
 import com.ember.mobile.ui.screens.Preparation
+import com.ember.mobile.ui.screens.PrepareEditor
 import com.ember.mobile.ui.screens.PrepareScreen
 import com.ember.mobile.ui.screens.ReceiptScreen
 import com.ember.mobile.ui.screens.UiTransfer
@@ -163,8 +164,9 @@ class ScreensTest {
     @Test
     fun aCoverReachesFromWhereTheFingerWentDownToWhereItLifted() {
         var used: Preparation? = null
+        val editor = PrepareEditor()
         val card = com.ember.mobile.demo.DemoData(app).specimenPicture
-        compose.setContent { EmberTheme { PrepareScreen(card, Preparation(), "today", null, {}) { used = it } } }
+        compose.setContent { EmberTheme { PrepareScreen(card, editor, "today", null, {}) { used = it } } }
         compose.onNodeWithContentDescription(app.getString(R.string.picture_copy)).performTouchInput {
             down(Offset(width * 0.30f, height * 0.40f))
             for (i in 1..12) moveTo(Offset(width * (0.30f + 0.4f * i / 20), height * (0.40f + 0.1f * i / 20)))
@@ -172,8 +174,8 @@ class ScreensTest {
             updatePointerTo(0, Offset(width * 0.70f, height * 0.50f))
             up()
         }
-        node(R.string.action_use_copy).performClick()
-        val cover = used!!.covers.single()
+        assertEquals("the copy is only made when asked for", null, used)
+        val cover = editor.work.covers.single()
         assertEquals("nothing left of the finger may stay readable", 0.30f, cover.left, 0.004f)
         assertEquals(0.40f, cover.top, 0.004f)
         assertEquals(0.70f, cover.right, 0.004f)
@@ -183,8 +185,9 @@ class ScreensTest {
     @Test
     fun goingBackDoesNotDropCoversWithoutAsking() {
         var left = 0
+        val editor = PrepareEditor()
         val card = com.ember.mobile.demo.DemoData(app).specimenPicture
-        compose.setContent { EmberTheme { PrepareScreen(card, Preparation(), "today", null, { left++ }) {} } }
+        compose.setContent { EmberTheme { PrepareScreen(card, editor, "today", null, { left++ }) {} } }
         compose.onNodeWithContentDescription(app.getString(R.string.picture_copy)).performTouchInput {
             down(Offset(width * 0.3f, height * 0.4f))
             moveTo(Offset(width * 0.6f, height * 0.5f))

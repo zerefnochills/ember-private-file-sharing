@@ -59,13 +59,42 @@
     <string name="tool_cover">Cover</string>
     <string name="tool_stamp">Stamp</string>
     <string name="action_stamp">Stamp it</string>
-    <string name="cover_hint">Drag across anything they do not need to see.</string>
+    <string name="cover_hint">Drag across anything they do not need to see. Tap a cover to change it.</string>
     <string name="cover_note">Covers are solid and become part of a new picture. Your original stays as it is.</string>
     <string name="field_purpose">Purpose</string>
     <string name="field_purpose_hint">For flat viewing only</string>
     <string name="stamp_note">A stamp discourages reuse. It cannot prevent editing, and it does not make a copy official.</string>
-    <string name="prepare_code_warning">This code may repeat what you covered.</string>
     <string name="action_cover_code">Cover it</string>
+    <string name="action_redo">Do again</string>
+    <string name="action_zoom">Look closer, %1$d×</string>
+    <string name="action_show_all">Whole picture</string>
+    <string name="prepare_zoom_note">Two fingers look closer.</string>
+    <string name="prepare_searching">Looking for QR codes and barcodes…</string>
+    <string name="action_add_cover">Add a cover</string>
+    <string name="cover_selected">Cover %1$d of %2$d</string>
+    <string name="action_remove_cover">Remove</string>
+    <string name="cover_move">Move</string>
+    <string name="cover_size">Size</string>
+    <string name="cover_left">Move left</string>
+    <string name="cover_right">Move right</string>
+    <string name="cover_up">Move up</string>
+    <string name="cover_down">Move down</string>
+    <string name="cover_narrower">Narrower</string>
+    <string name="cover_wider">Wider</string>
+    <string name="cover_shorter">Shorter</string>
+    <string name="cover_taller">Taller</string>
+    <string name="cover_adjust_note">Drag the corners, or use the arrows for small steps. A cover is painted a little larger than you draw it, because photos blur into the area around letters.</string>
+    <string name="field_stamp_date">Date</string>
+    <string name="field_stamp_date_hint">No date</string>
+    <string name="stamp_single">One stamp</string>
+    <string name="stamp_repeated">All over</string>
+    <string name="stamp_size">Size</string>
+    <string name="stamp_angle">Angle</string>
+    <string name="stamp_strength">Strength</string>
+    <string name="action_remove_stamp">Remove the stamp</string>
+    <string name="ask_code_title">A code can still be read</string>
+    <string name="ask_code_note">A QR code or barcode often repeats what is printed, also what you covered. Anyone can read it with a phone.</string>
+    <string name="action_use_anyway">Use it anyway</string>
     <string name="action_use_copy">Use this copy</string>
     <string name="prepared_name">Prepared copy.jpg</string>
     <string name="picture_original">The original picture</string>
@@ -347,8 +376,8 @@
         <item quantity="other">%1$d files · %2$s</item>
     </plurals>
     <plurals name="cover_count">
-        <item quantity="one">%1$d area covered. Tap a cover to remove it.</item>
-        <item quantity="other">%1$d areas covered. Tap a cover to remove it.</item>
+        <item quantity="one">%1$d area covered. Tap a cover to change it.</item>
+        <item quantity="other">%1$d areas covered. Tap a cover to change it.</item>
     </plurals>
     <plurals name="action_open_folder">
         <item quantity="one">Open folder (%1$d file)</item>
@@ -369,5 +398,9 @@
     <plurals name="error_rate_limited_minutes">
         <item quantity="one">Many transfers are starting from this network right now. Everyone on the same Wi-Fi or mobile network counts together. Try again in %1$d minute.</item>
         <item quantity="other">Many transfers are starting from this network right now. Everyone on the same Wi-Fi or mobile network counts together. Try again in %1$d minutes.</item>
+    </plurals>
+    <plurals name="prepare_code_warning">
+        <item quantity="one">There is a code here. It may repeat what you covered. Ember can miss others.</item>
+        <item quantity="other">There are %1$d codes here. They may repeat what you covered. Ember can miss others.</item>
     </plurals>
 </resources>

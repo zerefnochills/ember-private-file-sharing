@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -237,8 +238,8 @@ fun CloseBar(onClose: () -> Unit) {
 }
 
 @Composable
-fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 23.dp, enabled: Boolean = true) {
-    Box(Modifier.size(48.dp).clickable(enabled, role = Role.Button, onClick = onClick), Alignment.Center) { EmberIcon(icon, label, size = size) }
+fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 23.dp, enabled: Boolean = true, modifier: Modifier = Modifier) {
+    Box(modifier.size(48.dp).alpha(if (enabled) 1f else 0.35f).clickable(enabled, role = Role.Button, onClick = onClick), Alignment.Center) { EmberIcon(icon, label, size = size) }
 }
 
 @Composable
