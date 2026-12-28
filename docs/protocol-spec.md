@@ -85,7 +85,10 @@ The encrypted stream is a single libsodium secretstream. Its plaintext messages 
 | `created` | integer | Unix seconds when the drop was created (sender clock, informational) |
 | `expires` | integer | Unix seconds when the sender expects expiry (informational; the server is the authority) |
 
-The file name and media type exist ONLY here, inside the ciphertext.
+| `bundle` | integer, optional | Layout version when the content is a bundle of files (section 4.4), `1` |
+| `files` | integer, optional | Number of files in the bundle; informational |
+
+A receiver MUST ignore fields it does not know. The file name and media type exist ONLY here, inside the ciphertext.
 
 ### 4.2 Messages 1..n: content chunks
 
@@ -102,6 +105,27 @@ A receiver MUST:
 4. Fail if `size` exceeds 1 GiB (hard receiver limit, checked before any length arithmetic or allocation), or is greater than the decrypted padded content length, or if any padding byte after `size` is non-zero.
 5. Treat `name` and `mime` as untrusted: strip path separators and control characters, limit length, never use them to choose an executable action.
 6. Write plaintext to a temporary location and expose it to the user only after the `FINAL` tag verifies. Partial plaintext MUST NOT be opened or shared by default.
+
+### 4.4 Several files in one drop (bundle)
+
+A drop with several files is an ordinary `file` drop. Its content is a ZIP archive, and the metadata says so with `bundle: 1`. Keys, encryption, padding, parts, links and the relay API do not change, and the relay cannot tell a bundle from any other file. A client that does not know bundles saves a `.zip` that every system can open.
+
+Senders MUST write exactly this form of ZIP (PKWARE APPNOTE 6.3), all numbers little-endian:
+
+- For each file, in the sender's order: a local file header (30 bytes and the name), then the file's bytes. No data descriptor.
+- Then one central directory record per file in the same order (46 bytes and the name), then the end record (22 bytes).
+- Version needed and version made by: 10. Flags: `0x0800` only (names are UTF-8). Method: 0 (stored). Time: 0. Date: `0x0021` (1 January 1980), so that the bundle does not tell when a file was changed. Both sizes: the file's length. Everything else: 0. No extra fields, comments, folders, ZIP64 or encryption.
+- Names are plain file names: 1 to 255 bytes, no control characters, `/` or `\`, not `.` or `..`, and unique without regard to case. Senders SHOULD make names safe and unique first ("photo (2).jpg").
+- A sender puts at most 20 files into a bundle. The size limit of a drop applies to the whole content.
+- `name` is the title followed by `.zip`, and `mime` is `application/zip`.
+
+A receiver MUST NOT interpret the archive freely. It reads the end record and the central directory, writes the structure of a bundle with those names, sizes and checksums again, and compares every byte outside the files. If anything differs, the content is not a bundle, and the receiver MUST offer it as an ordinary file and nothing more. Receivers accept up to 1,000 files, so that the sending limit can grow without a new version. An unknown `bundle` version is treated as an ordinary file.
+
+Files MUST NOT be shown or saved before the `FINAL` tag has been verified (section 4.3). The checksum protects against mistakes while files are taken out; it is not a security measure.
+
+Shared vectors: `testvectors/bundle-v1.json`.
+
+Room for larger transfers: files are stored one after another and are never compressed, so a later version can encrypt and decrypt them as a stream without holding a whole file in memory. Sizes beyond the current 1 GiB receiver limit would need a new layout version with ZIP64.
 
 ---
 

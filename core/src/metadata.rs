@@ -29,6 +29,13 @@ pub struct DropMetadata {
     pub created: u64,
     /// Unix timestamp in seconds when the sender expects expiry.
     pub expires: u64,
+    /// Layout version when the content is a bundle of several files (section 4.4). Clients that
+    /// do not know this field see an ordinary ZIP file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<u32>,
+    /// Number of files in the bundle, so that a client can say so before reading it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<u32>,
 }
 
 impl DropMetadata {
@@ -50,7 +57,48 @@ impl DropMetadata {
             burn,
             created,
             expires,
+            bundle: None,
+            files: None,
         }
+    }
+
+    /// Constructs metadata for a bundle of `files` files. `title` is what the sender calls it.
+    pub fn new_bundle(
+        title: &str,
+        size: u64,
+        files: u32,
+        burn: bool,
+        created: u64,
+        expires: u64,
+    ) -> Self {
+        // Older clients save the content under this name, so it says what it is.
+        let mut title = sanitize_file_name(title);
+        while title.len() > 251 {
+            title.pop();
+        }
+        Self {
+            bundle: Some(crate::bundle::BUNDLE_VERSION),
+            files: Some(files),
+            ..Self::new_file(
+                format!("{title}.zip"),
+                "application/zip",
+                size,
+                burn,
+                created,
+                expires,
+            )
+        }
+    }
+
+    /// True when the content is a bundle in a layout this version can read.
+    pub fn is_bundle(&self) -> bool {
+        self.kind == "file" && self.bundle == Some(crate::bundle::BUNDLE_VERSION)
+    }
+
+    /// What the sender called a bundle, without the extension meant for older clients.
+    pub fn bundle_title(&self) -> String {
+        let name = self.sanitized_file_name();
+        name.strip_suffix(".zip").unwrap_or(&name).to_string()
     }
 
     /// Constructs metadata for a plain text drop.
@@ -64,55 +112,17 @@ impl DropMetadata {
             burn,
             created,
             expires,
+            bundle: None,
+            files: None,
         }
     }
 
     /// Returns a sanitized filename safe for saving to disk, stripping path components and control chars.
     pub fn sanitized_file_name(&self) -> String {
-        if self.kind == "text" || self.name.trim().is_empty() {
-            return if self.kind == "text" {
-                "message.txt".to_string()
-            } else {
-                "drop.bin".to_string()
-            };
+        if self.kind == "text" {
+            return "message.txt".to_string();
         }
-
-        // Split on BOTH separators ourselves: `Path::file_name` only honours the separators of
-        // the platform running the code, but the sender can be on any platform.
-        let base_name = self
-            .name
-            .rsplit(['/', '\\'])
-            .find(|part| !part.is_empty())
-            .unwrap_or("");
-
-        let sanitized: String = base_name
-            .chars()
-            .map(|c| {
-                if c.is_control() || matches!(c, ':' | '<' | '>' | '"' | '|' | '?' | '*') {
-                    '_'
-                } else {
-                    c
-                }
-            })
-            .collect();
-
-        let trimmed = sanitized.trim_matches(|c: char| c == '.' || c.is_whitespace());
-        if trimmed.is_empty() {
-            return "drop.bin".to_string();
-        }
-
-        // Windows reserved device names (with or without extension) become ordinary names.
-        let stem = trimmed.split('.').next().unwrap_or("").to_ascii_uppercase();
-        let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-            || (stem.len() == 4
-                && (stem.starts_with("COM") || stem.starts_with("LPT"))
-                && stem.as_bytes()[3].is_ascii_digit()
-                && stem.as_bytes()[3] != b'0');
-        if reserved {
-            format!("_{trimmed}")
-        } else {
-            trimmed.to_string()
-        }
+        sanitize_file_name(&self.name)
     }
 
     /// Validates metadata constraints according to section 4.1.
@@ -203,6 +213,49 @@ impl DropMetadata {
 
         meta.validate()?;
         Ok(meta)
+    }
+}
+
+/// Makes a file name from anywhere safe to save: no path, no control characters, no device names.
+pub(crate) fn sanitize_file_name(name: &str) -> String {
+    // Split on BOTH separators ourselves: `Path::file_name` only honours the separators of
+    // the platform running the code, but the sender can be on any platform.
+    let base_name = name
+        .rsplit(['/', '\\'])
+        .find(|part| !part.is_empty())
+        .unwrap_or("");
+
+    let sanitized: String = base_name
+        .chars()
+        .map(|c| {
+            // The second group turns text around, which can make "fdp.exe" look like "exe.pdf".
+            if c.is_control()
+                || matches!(c, ':' | '<' | '>' | '"' | '|' | '?' | '*')
+                || matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+            {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+
+    let trimmed = sanitized.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    if trimmed.is_empty() {
+        return "drop.bin".to_string();
+    }
+
+    // Windows reserved device names (with or without extension) become ordinary names.
+    let stem = trimmed.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit()
+            && stem.as_bytes()[3] != b'0');
+    if reserved {
+        format!("_{trimmed}")
+    } else {
+        trimmed.to_string()
     }
 }
 

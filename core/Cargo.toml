@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 base64 = "0.23.1"
+crc32fast = "1.5.0"
 dryoc = "2.0.0"
 ember-protocol = { version = "0.0.1", path = "../protocol" }
 lopdf = { version = "0.48", default-features = false }

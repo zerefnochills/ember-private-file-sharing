@@ -1,5 +1,6 @@
 //! Ember core: encryption, link format, expiry rules, metadata stripping.
 
+pub mod bundle;
 pub mod error;
 pub mod key;
 pub mod link;
@@ -12,6 +13,10 @@ pub mod strip;
 pub mod thread;
 pub mod wrap;
 
+pub use bundle::{
+    bundle_names, crc32, plan_bundle, read_bundle, BundleEntry, BundleItem, BundlePlan, Crc32,
+    BUNDLE_VERSION, MAX_BUNDLE_FILES,
+};
 pub use error::EmberError;
 pub use key::SecretKey;
 pub use link::{
