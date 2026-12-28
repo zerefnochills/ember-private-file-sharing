@@ -188,7 +188,7 @@ fun RequestOpenScreen(
         val facts = @Composable { TicketStub(label, stringResource(R.string.request_until, until), EmberIcons.Receive) }
         val compared = @Composable {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                // Above the code, where nothing on a small screen can hide it, and in one piece.
+                // In one piece, because people compare it.
                 Text(stringResource(R.string.request_address), style = EmberType.label)
                 BasicText(
                     address, Modifier.padding(top = 1.dp), EmberType.title.copy(color = colors.ticketInk),
@@ -196,7 +196,7 @@ fun RequestOpenScreen(
                 )
             }
         }
-        // With very large text on a small screen, the label would push the address out of view.
+        // Under the QR code, unless the screen is so short that it would be cut off there.
         val addressFirst = roomForText() < 420
         Ticket(
             torn = false,
@@ -204,8 +204,9 @@ fun RequestOpenScreen(
             stub = { if (addressFirst) compared() else facts() },
             body = {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!addressFirst) compared()
-                    QrCode(code, stringResource(R.string.qr_request), Modifier.padding(top = if (addressFirst) 0.dp else 14.dp).fillMaxWidth(0.86f))
+                    if (short && !addressFirst) Box(Modifier.padding(bottom = 14.dp)) { compared() }
+                    QrCode(code, stringResource(R.string.qr_request), Modifier.fillMaxWidth(0.86f))
+                    if (!short) Box(Modifier.padding(top = 14.dp)) { compared() }
                     if (addressFirst) Box(Modifier.padding(top = 16.dp)) { facts() }
                 }
             },

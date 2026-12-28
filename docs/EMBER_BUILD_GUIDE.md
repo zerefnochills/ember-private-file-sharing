@@ -989,7 +989,7 @@ Entries:
 - Exact next step: the owner reviews C1 and C2. Do not start C3 or later before that. A specialist has to be found for gate G2.
 
 ### 2026-12-28, Claude, Ember v1 Receive demo, Phase 2D and browser memory (branch claude/ember-v1)
-- Receive demo, simulated only: `RequestScreens.kt` (screens), `DemoRequest.kt` (debug builds only), `web-receiver/demo`. Eleven situations on each side, chosen from the strip. Six-digit codes, the relay address above the QR code, several senders. The comparison stays with one person until they are answered.
+- Receive demo, simulated only: `RequestScreens.kt` (screens), `DemoRequest.kt` (debug builds only), `web-receiver/demo`. Eleven situations on each side, chosen from the strip. Six-digit codes, the relay address under the QR code (above it on short screens), several senders. The comparison stays with one person until they are answered.
 - Two times, two wordings: a request "takes files until", files "can be opened until". Kept apart on every screen.
 - Small screens and doubled text: the code and the address stay in view before anything is scrolled (`RequestScreensFitTest`). The buttons used to push them out.
 - Cover and Stamp on Android and in the browser: `docs/adr/0011-cover-and-stamp.md`. Checked with `tools/cover-check`, which shares no code with Ember. Off in releases. The web receiver does not use it: only the demo does.
